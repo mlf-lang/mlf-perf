@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-07T18:20:32.828219+00:00",
-  "count": 20,
+  "updated_at": "2026-12-07T22:22:05.098452+00:00",
+  "count": 21,
   "skipped_count": 0,
   "entries": [
     {
@@ -1768,6 +1768,96 @@
             "stream_count": 26,
             "compiler_stream_count": 10,
             "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "c2d0ac1a10e482b25cef288ea8d27e7968b5cf49",
+      "commit_short": "c2d0ac1",
+      "commit_date": "2026-12-07T21:09:38Z",
+      "commit_message": "fix(llvm): enforce strict accumulators and tail-recursive spines in Optimize",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-07T21:58:52.306519+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47927082175",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47927082175",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 208.7232,
+          "ghc_s": 195.9553,
+          "ratio": 1.0652,
+          "emlf_cpu_s": 208.407,
+          "ghc_cpu_s": 195.8608,
+          "emlf_frontend_s": 161.1591,
+          "emlf_llvm_obj_s": 47.3367,
+          "emlf_link_s": 0.2274
+        },
+        "peak_rss": {
+          "emlf_bytes": 1058414592,
+          "emlf_mib": 1009.38,
+          "emlf_frontend_bytes": 1021976576,
+          "emlf_frontend_mib": 974.63,
+          "ghc_bytes": 1069096960,
+          "ghc_mib": 1019.57
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15183832,
+          "emlf_binary_mib": 14.48,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 79504088,
+          "program_ll_mib": 75.82,
+          "program_o_bytes": 18750704,
+          "program_o_mib": 17.88,
+          "producer_emlf_bytes": 32062456,
+          "producer_emlf_mib": 30.58,
+          "emlf_cold_dir_bytes": 284033092,
+          "emlf_cold_dir_mib": 270.88
+        },
+        "rts_allocated": {
+          "emlf_bytes": 208755020440,
+          "emlf_gib": 194.418,
+          "ghc_bytes": 192459019288,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 360.67,
+          "ghc_max_live_mib": 316.79
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 618.4738,
+          "cpu_s": 617.9225,
+          "user_s": 585.1203,
+          "system_s": 32.8022,
+          "ratio_over_ghc_wall": 3.1562,
+          "ratio_over_hosted_wall": 2.9631,
+          "setup_wall_s": 351.7706,
+          "peak_rss_bytes": 2605936640,
+          "peak_rss_mib": 2485.21,
+          "sampled_process_tree_peak_rss_mib": 3351.11,
+          "binary_bytes": 19979696,
+          "binary_mib": 19.05,
+          "llvm_bytes": 109371798,
+          "llvm_mib": 104.31,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 430404950,
+          "cold_dir_mib": 410.47,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 51288135840,
+            "observed_allocated_gib": 47.766,
+            "collection_count": 218,
+            "complete_collection_seconds": 74.1288,
+            "world_stopped_seconds": 71.1135,
+            "peak_heap_mib": 2176.12,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
           }
         }
       }
