@@ -1,0 +1,128 @@
+name: Frozen Build Performance Benchmark
+
+on:
+  schedule:
+    # Daily at 03:00 UTC (11:00 CST)
+    - cron: '0 3 * * *'
+  repository_dispatch:
+    types: [mlf-main-push]
+  workflow_dispatch:
+    inputs:
+      mlf_ref:
+        description: 'Branch, tag, or commit SHA of mlf-lang/mlf to benchmark'
+        type: string
+        default: 'main'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: read
+
+concurrency:
+  group: mlf-perf-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: Run frozen MLF cold-build benchmark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Resolve target mlf-lang/mlf ref
+        id: target
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.mlf_ref }}
+          DISPATCH_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          set -euo pipefail
+          ref="main"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_REF" ]]; then
+            ref="$INPUT_REF"
+          elif [[ "$EVENT_NAME" == "repository_dispatch" && -n "$DISPATCH_SHA" ]]; then
+            ref="$DISPATCH_SHA"
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Benchmarking mlf-lang/mlf @ $ref (trigger=$EVENT_NAME)"
+
+      # Checkout mlf-lang/mlf at workspace root so its composite action
+      # ./.github/actions/shared-ghc-install and its internal relative paths
+      # (./.github/actions/shared-ghc-cache, ./.github/actions/linux-ghc-bindist,
+      # tools/release/cleanup-ghc-install.py) resolve unmodified.
+      - name: Checkout mlf-lang/mlf
+        uses: actions/checkout@v4
+        with:
+          repository: mlf-lang/mlf
+          ref: ${{ steps.target.outputs.ref }}
+          fetch-depth: 0
+
+      - name: Install verified direct-host GHC
+        uses: ./.github/actions/shared-ghc-install
+
+      - name: Build O2 GHC-hosted producer
+        run: |
+          python3 tools/shared/build.py --bootstrap-only --optimization 2 --build-dir .mlf-build/shared-ghc
+
+      - name: Run frozen-build trend benchmark
+        run: |
+          python3 -B tools/performance/frozen-build/benchmark.py run \
+            --mode trend \
+            --producer .mlf-build/shared-ghc \
+            --config tools/performance/frozen-build/config.json \
+            --output .mlf-build/frozen-build-benchmark \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout mlf-perf repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: .mlf-perf-repo
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Collect metrics and update history
+        run: |
+          python3 .mlf-perf-repo/scripts/collect_metrics.py \
+            --report .mlf-build/frozen-build-benchmark/report.json \
+            --benchmark-dir .mlf-build/frozen-build-benchmark \
+            --producer-dir .mlf-build/shared-ghc \
+            --mlf-repo . \
+            --perf-repo .mlf-perf-repo \
+            --trigger "${{ github.event_name }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      - name: Commit and push updated history
+        working-directory: .mlf-perf-repo
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/history.jsonl docs/data/history.json
+          if git diff --cached --quiet; then
+            echo "No history changes to commit."
+            exit 0
+          fi
+          mlf_sha="$(git -C .. rev-parse --short HEAD)"
+          git commit -m "chore(data): record frozen-build benchmark for mlf@${mlf_sha}"
+          git pull --rebase origin main
+          git push origin main
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .mlf-perf-repo/docs
+
+  deploy:
+    name: Deploy GitHub Pages
+    needs: benchmark
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
