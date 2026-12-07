@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-07T05:19:35.589370+00:00",
-  "count": 5,
+  "updated_at": "2026-12-07T05:48:12.881823+00:00",
+  "count": 6,
   "skipped_count": 0,
   "entries": [
     {
@@ -415,6 +415,96 @@
             "complete_collection_seconds": 314.3166,
             "world_stopped_seconds": 290.4362,
             "peak_heap_mib": 3104.12,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "7a663ef90846700c0e0e75f5cee99e9536f6a2bb",
+      "commit_short": "7a663ef",
+      "commit_date": "2026-12-07T04:26:42Z",
+      "commit_message": "ci: add static harness/unit inventory drift guard and retry transient 5xx in cache-cleanup",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-07T05:25:53.950155+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47753255402",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47753255402",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 134.4237,
+          "ghc_s": 117.6741,
+          "ratio": 1.1423,
+          "emlf_cpu_s": 134.1502,
+          "ghc_cpu_s": 117.5456,
+          "emlf_frontend_s": 98.5925,
+          "emlf_llvm_obj_s": 35.6174,
+          "emlf_link_s": 0.2138
+        },
+        "peak_rss": {
+          "emlf_bytes": 1072136192,
+          "emlf_mib": 1022.47,
+          "emlf_frontend_bytes": 972705792,
+          "emlf_frontend_mib": 927.64,
+          "ghc_bytes": 1043804160,
+          "ghc_mib": 995.45
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712313,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": 19281856,
+          "program_o_mib": 18.39,
+          "producer_emlf_bytes": 30412704,
+          "producer_emlf_mib": 29.0,
+          "emlf_cold_dir_bytes": 287092606,
+          "emlf_cold_dir_mib": 273.79
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233559259616,
+          "emlf_gib": 217.519,
+          "ghc_bytes": 192457355448,
+          "ghc_gib": 179.24,
+          "emlf_max_live_mib": 308.04,
+          "ghc_max_live_mib": 314.26
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 859.8227,
+          "cpu_s": 859.614,
+          "user_s": 824.117,
+          "system_s": 35.497,
+          "ratio_over_ghc_wall": 7.3068,
+          "ratio_over_hosted_wall": 6.3964,
+          "setup_wall_s": 215.9589,
+          "peak_rss_bytes": 3600068608,
+          "peak_rss_mib": 3433.29,
+          "sampled_process_tree_peak_rss_mib": 3433.29,
+          "binary_bytes": 20502568,
+          "binary_mib": 19.55,
+          "llvm_bytes": 112069041,
+          "llvm_mib": 106.88,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 437045078,
+          "cold_dir_mib": 416.8,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 833828000256,
+            "observed_allocated_gib": 776.563,
+            "collection_count": 1588,
+            "complete_collection_seconds": 303.8965,
+            "world_stopped_seconds": 281.028,
+            "peak_heap_mib": 3136.12,
             "stream_count": 26,
             "compiler_stream_count": 10,
             "manager_stream_count": 16
