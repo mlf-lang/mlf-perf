@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-07T11:05:57.749908+00:00",
-  "count": 13,
+  "updated_at": "2026-12-07T11:34:30.459189+00:00",
+  "count": 14,
   "skipped_count": 0,
   "entries": [
     {
@@ -1134,6 +1134,96 @@
             "collection_count": 316,
             "complete_collection_seconds": 109.5146,
             "world_stopped_seconds": 105.0719,
+            "peak_heap_mib": 2375.94,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "0ac9c286521f6242d52ade65efe0121e94fe82fb",
+      "commit_short": "0ac9c28",
+      "commit_date": "2026-12-07T09:40:42Z",
+      "commit_message": "refactor(tests): consolidate Patricia suites with stage selection and per-stage timing",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-07T11:15:19.968523+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47802322732",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47802322732",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 159.8976,
+          "ghc_s": 133.6498,
+          "ratio": 1.1964,
+          "emlf_cpu_s": 159.5836,
+          "ghc_cpu_s": 133.3653,
+          "emlf_frontend_s": 127.3458,
+          "emlf_llvm_obj_s": 32.3378,
+          "emlf_link_s": 0.2139
+        },
+        "peak_rss": {
+          "emlf_bytes": 1073049600,
+          "emlf_mib": 1023.34,
+          "emlf_frontend_bytes": 964608000,
+          "emlf_frontend_mib": 919.92,
+          "ghc_bytes": 1061265408,
+          "ghc_mib": 1012.1
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15623840,
+          "emlf_binary_mib": 14.9,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81717467,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": 19290536,
+          "program_o_mib": 18.4,
+          "producer_emlf_bytes": 30980456,
+          "producer_emlf_mib": 29.55,
+          "emlf_cold_dir_bytes": 287143125,
+          "emlf_cold_dir_mib": 273.84
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233735512416,
+          "emlf_gib": 217.683,
+          "ghc_bytes": 192458223848,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 306.72,
+          "ghc_max_live_mib": 297.82
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 545.7531,
+          "cpu_s": 545.1565,
+          "user_s": 500.0374,
+          "system_s": 45.1192,
+          "ratio_over_ghc_wall": 4.0835,
+          "ratio_over_hosted_wall": 3.4131,
+          "setup_wall_s": 296.2108,
+          "peak_rss_bytes": 2807947264,
+          "peak_rss_mib": 2677.87,
+          "sampled_process_tree_peak_rss_mib": 2677.87,
+          "binary_bytes": 20542488,
+          "binary_mib": 19.59,
+          "llvm_bytes": 112096871,
+          "llvm_mib": 106.9,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 436859542,
+          "cold_dir_mib": 416.62,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 69548062160,
+            "observed_allocated_gib": 64.772,
+            "collection_count": 316,
+            "complete_collection_seconds": 88.7687,
+            "world_stopped_seconds": 85.2034,
             "peak_heap_mib": 2375.94,
             "stream_count": 26,
             "compiler_stream_count": 10,
