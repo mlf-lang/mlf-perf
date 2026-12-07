@@ -2,16 +2,20 @@ name: Frozen Build Performance Benchmark
 
 on:
   schedule:
-    # Daily at 03:00 UTC (11:00 CST)
-    - cron: '0 3 * * *'
+    # Run hourly at :15 UTC to track main and backfill historical commits
+    - cron: '15 * * * *'
   repository_dispatch:
     types: [mlf-main-push]
   workflow_dispatch:
     inputs:
       mlf_ref:
-        description: 'Branch, tag, or commit SHA of mlf-lang/mlf to benchmark'
+        description: 'Branch, tag, commit SHA, or "auto" to backfill next missing commit'
         type: string
         default: 'main'
+      include_native:
+        description: 'Also benchmark Cold Build C (Native MLF production split)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -27,54 +31,18 @@ jobs:
   benchmark:
     name: Run frozen MLF cold-build benchmark
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
+    outputs:
+      deploy_pages: ${{ steps.publish.outputs.deploy_pages || 'false' }}
     steps:
-      - name: Resolve target mlf-lang/mlf ref
-        id: target
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_REF: ${{ inputs.mlf_ref }}
-          DISPATCH_SHA: ${{ github.event.client_payload.sha }}
-        run: |
-          set -euo pipefail
-          ref="main"
-          if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_REF" ]]; then
-            ref="$INPUT_REF"
-          elif [[ "$EVENT_NAME" == "repository_dispatch" && -n "$DISPATCH_SHA" ]]; then
-            ref="$DISPATCH_SHA"
-          fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "Benchmarking mlf-lang/mlf @ $ref (trigger=$EVENT_NAME)"
-
-      # Checkout mlf-lang/mlf at workspace root so its composite action
-      # ./.github/actions/shared-ghc-install and its internal relative paths
-      # (./.github/actions/shared-ghc-cache, ./.github/actions/linux-ghc-bindist,
-      # tools/release/cleanup-ghc-install.py) resolve unmodified.
-      - name: Checkout mlf-lang/mlf
+      - name: Checkout mlf-lang/mlf main
         uses: actions/checkout@v4
         with:
           repository: mlf-lang/mlf
-          ref: ${{ steps.target.outputs.ref }}
+          ref: main
           fetch-depth: 0
 
-      - name: Install verified direct-host GHC
-        uses: ./.github/actions/shared-ghc-install
-
-      - name: Build O2 GHC-hosted producer
-        run: |
-          python3 tools/shared/build.py --bootstrap-only --optimization 2 --build-dir .mlf-build/shared-ghc
-
-      - name: Run frozen-build trend benchmark
-        run: |
-          python3 -B tools/performance/frozen-build/benchmark.py run \
-            --mode trend \
-            --producer .mlf-build/shared-ghc \
-            --config tools/performance/frozen-build/config.json \
-            --output .mlf-build/frozen-build-benchmark \
-            --step-summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Checkout mlf-perf repository
+      - name: Checkout mlf-perf repository (target selection)
         uses: actions/checkout@v4
         with:
           ref: main
@@ -82,35 +50,202 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Collect metrics and update history
+      - name: Select target mlf commit
+        id: target
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.mlf_ref }}
+          DISPATCH_SHA: ${{ github.event.client_payload.sha }}
+          INCLUDE_NATIVE: ${{ inputs.include_native }}
         run: |
-          python3 .mlf-perf-repo/scripts/collect_metrics.py \
-            --report .mlf-build/frozen-build-benchmark/report.json \
-            --benchmark-dir .mlf-build/frozen-build-benchmark \
-            --producer-dir .mlf-build/shared-ghc \
+          python3 .mlf-perf-repo/scripts/select_target.py \
+            --event-name "$EVENT_NAME" \
+            --input-ref "$INPUT_REF" \
+            --dispatch-sha "$DISPATCH_SHA" \
+            --include-native "$INCLUDE_NATIVE" \
             --mlf-repo . \
             --perf-repo .mlf-perf-repo \
-            --trigger "${{ github.event_name }}" \
-            --run-id "${{ github.run_id }}" \
-            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            --github-output "$GITHUB_OUTPUT"
 
-      - name: Commit and push updated history
-        working-directory: .mlf-perf-repo
+      - name: Prepare harness backup and clean workspace before GHC install
+        if: steps.target.outputs.should_run == 'true'
+        shell: bash
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/history.jsonl docs/data/history.json
-          if git diff --cached --quiet; then
-            echo "No history changes to commit."
-            exit 0
+          rm -rf "$RUNNER_TEMP/mlf-harness"
+          mkdir -p "$RUNNER_TEMP/mlf-harness/tools"
+          cp -R tools/performance "$RUNNER_TEMP/mlf-harness/tools/performance"
+          rm -rf .mlf-perf-repo
+
+      - name: Install verified direct-host GHC
+        if: steps.target.outputs.should_run == 'true'
+        uses: ./.github/actions/shared-ghc-install
+
+      - name: Checkout target ref, build producer, and run benchmark
+        id: run
+        if: steps.target.outputs.should_run == 'true'
+        shell: bash
+        env:
+          TARGET_REF: ${{ steps.target.outputs.target_ref }}
+          IS_BACKFILL: ${{ steps.target.outputs.is_backfill }}
+          TRY_NATIVE: ${{ steps.target.outputs.try_native }}
+        run: |
+          set -uo pipefail
+
+          sanitize() {
+            printf '%s' "$1" | tr '\r\n' '  ' | cut -c1-200
+          }
+
+          git checkout --force "$TARGET_REF"
+          git clean -fdx
+          resolved_sha="$(git rev-parse 'HEAD^{commit}')"
+          echo "resolved_sha=$resolved_sha" >> "$GITHUB_OUTPUT"
+          echo "Resolved target: $TARGET_REF -> $resolved_sha (is_backfill=$IS_BACKFILL, try_native=$TRY_NATIVE)"
+
+          if [ ! -f tools/performance/frozen-build/native.py ] || ! grep -q 'def project(' tools/performance/full-compiler/split_workload.py; then
+            echo "Overlaying tools/performance harness from mlf main onto historical commit $resolved_sha"
+            rm -rf tools/performance
+            cp -R "$RUNNER_TEMP/mlf-harness/tools/performance" tools/performance
           fi
-          mlf_sha="$(git -C .. rev-parse --short HEAD)"
-          git commit -m "chore(data): record frozen-build benchmark for mlf@${mlf_sha}"
-          git pull --rebase origin main
-          git push origin main
+
+          if ! python3 tools/shared/build.py --bootstrap-only --optimization 2 --build-dir .mlf-build/shared-ghc; then
+            if [ "$IS_BACKFILL" = "true" ]; then
+              echo "outcome=skip" >> "$GITHUB_OUTPUT"
+              echo "skip_reason=$(sanitize "GHC O2 producer build.py failed on $resolved_sha")" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit 1
+          fi
+
+          native_supported="false"
+          if [ "$TRY_NATIVE" = "true" ] && grep -q -- '--include-native' tools/performance/frozen-build/benchmark.py; then
+            native_supported="true"
+          fi
+
+          run_bench() {
+            local with_native="$1"
+            local args=(
+              run
+              --mode trend
+              --producer .mlf-build/shared-ghc
+              --config tools/performance/frozen-build/config.json
+              --output .mlf-build/frozen-build-benchmark
+              --step-summary "$GITHUB_STEP_SUMMARY"
+            )
+            if [ "$with_native" = "true" ]; then
+              args+=(--include-native)
+            fi
+            python3 -B tools/performance/frozen-build/benchmark.py "${args[@]}"
+          }
+
+          if [ "$native_supported" = "true" ]; then
+            if run_bench true; then
+              echo "outcome=recorded" >> "$GITHUB_OUTPUT"
+              echo "native_error=" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$IS_BACKFILL" != "true" ]; then
+              exit 1
+            fi
+            echo "Native benchmark failed on backfill commit $resolved_sha; retrying without --include-native"
+            rm -rf .mlf-build/frozen-build-benchmark
+            if run_bench false; then
+              echo "outcome=recorded" >> "$GITHUB_OUTPUT"
+              echo "native_error=$(sanitize "Native benchmark failed on historical commit $resolved_sha; recorded A+B only")" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "outcome=skip" >> "$GITHUB_OUTPUT"
+            echo "skip_reason=$(sanitize "Both native and hosted benchmarks failed on $resolved_sha")" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            if run_bench false; then
+              echo "outcome=recorded" >> "$GITHUB_OUTPUT"
+              echo "native_error=" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$IS_BACKFILL" = "true" ]; then
+              echo "outcome=skip" >> "$GITHUB_OUTPUT"
+              echo "skip_reason=$(sanitize "Hosted benchmark failed on $resolved_sha")" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit 1
+          fi
+
+      - name: Checkout mlf-perf repository for persistence
+        if: steps.target.outputs.should_run == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: .mlf-perf-repo
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Record metrics or skip, push to main, and stage Pages
+        id: publish
+        if: steps.target.outputs.should_run == 'true'
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.run.outputs.outcome }}
+          RESOLVED_SHA: ${{ steps.run.outputs.resolved_sha }}
+          NATIVE_ERROR: ${{ steps.run.outputs.native_error }}
+          SKIP_REASON: ${{ steps.run.outputs.skip_reason }}
+        run: |
+          set -euo pipefail
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+          if [ "$OUTCOME" = "recorded" ]; then
+            python3 .mlf-perf-repo/scripts/collect_metrics.py \
+              --report .mlf-build/frozen-build-benchmark/report.json \
+              --benchmark-dir .mlf-build/frozen-build-benchmark \
+              --producer-dir .mlf-build/shared-ghc \
+              --mlf-repo . \
+              --perf-repo .mlf-perf-repo \
+              --trigger "${{ github.event_name }}" \
+              --run-id "${{ github.run_id }}" \
+              --run-url "$RUN_URL" \
+              --native-backfill-error "$NATIVE_ERROR"
+
+            cd .mlf-perf-repo
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/history.jsonl data/backfill-skipped.json docs/data/history.json
+            if ! git diff --cached --quiet; then
+              short_sha="${RESOLVED_SHA:0:8}"
+              git commit -m "chore(data): record frozen-build benchmark for mlf@${short_sha}"
+              git pull --rebase origin main
+              git push origin main
+            else
+              echo "No history changes to commit."
+            fi
+            echo "deploy_pages=true" >> "$GITHUB_OUTPUT"
+          elif [ "$OUTCOME" = "skip" ]; then
+            python3 .mlf-perf-repo/scripts/collect_metrics.py \
+              --record-skip \
+              --skip-sha "$RESOLVED_SHA" \
+              --skip-reason "$SKIP_REASON" \
+              --perf-repo .mlf-perf-repo \
+              --trigger "${{ github.event_name }}" \
+              --run-url "$RUN_URL"
+
+            cd .mlf-perf-repo
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/backfill-skipped.json docs/data/history.json
+            if ! git diff --cached --quiet; then
+              short_sha="${RESOLVED_SHA:0:8}"
+              git commit -m "chore(data): skip unbuildable backfill commit mlf@${short_sha}"
+              git pull --rebase origin main
+              git push origin main
+            fi
+            echo "deploy_pages=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Unexpected outcome: $OUTCOME" >&2
+            exit 1
+          fi
 
       - name: Upload GitHub Pages artifact
+        if: steps.publish.outputs.deploy_pages == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: .mlf-perf-repo/docs
@@ -118,6 +253,7 @@ jobs:
   deploy:
     name: Deploy GitHub Pages
     needs: benchmark
+    if: needs.benchmark.outputs.deploy_pages == 'true'
     runs-on: ubuntu-24.04
     environment:
       name: github-pages

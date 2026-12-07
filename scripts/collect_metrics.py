@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Collect frozen-build benchmark metrics from mlf-lang/mlf report.json and build artifacts.
 
-Appends/deduplicates records by commit_sha into data/history.jsonl and
-regenerates docs/data/history.json for the GitHub Pages dashboard.
+Supports A (ghc -O2), B (Hosted MLF), and optional C (Native MLF), deduplicates records
+by commit_sha in data/history.jsonl, manages data/backfill-skipped.json, and regenerates
+docs/data/history.json for the GitHub Pages dashboard.
 """
 from __future__ import annotations
 
@@ -11,7 +12,6 @@ import datetime as dt
 import json
 from pathlib import Path
 import subprocess
-import sys
 from typing import Any
 
 MIB = 1024 * 1024
@@ -28,6 +28,12 @@ def bytes_to_gib(value: int | None) -> float | None:
     if value is None:
         return None
     return round(value / GIB, 3)
+
+
+def safe_round(value: float | int | None, digits: int = 4) -> float | None:
+    if value is None:
+        return None
+    return round(float(value), digits)
 
 
 def file_size_or_none(path: Path | None) -> int | None:
@@ -67,6 +73,87 @@ def stage_wall_seconds(stages: list[dict[str, Any]], suffix: str) -> float | Non
     return None
 
 
+def build_native_metrics(
+    report: dict[str, Any],
+    *,
+    ghc_wall_s: float,
+    hosted_wall_s: float,
+    benchmark_dir: Path | None,
+) -> dict[str, Any] | None:
+    cold_native = report.get("cold_build_head_native_mlf")
+    if not isinstance(cold_native, dict):
+        return None
+
+    ratios = report.get("ratios") or {}
+    native_prod = report.get("native_producer") or {}
+    artifacts = cold_native.get("artifacts") or {}
+    emlf_art = artifacts.get("emlf") or {}
+    llvm_art = artifacts.get("llvm") or {}
+    gc_raw = cold_native.get("gc") or {}
+
+    native_wall_s = round(float(cold_native["wall_seconds"]), 4)
+    ratio_over_ghc = (
+        round(float(ratios["head_native_mlf_over_ghc_wall"]), 4)
+        if ratios.get("head_native_mlf_over_ghc_wall") is not None
+        else (round(native_wall_s / ghc_wall_s, 4) if ghc_wall_s > 0 else None)
+    )
+    ratio_over_hosted = round(native_wall_s / hosted_wall_s, 4) if hosted_wall_s > 0 else None
+
+    native_bin_bytes = emlf_art.get("bytes")
+    native_cold_dir_bytes = None
+    if benchmark_dir is not None and benchmark_dir.is_dir():
+        cold_c_dir = benchmark_dir / "cold-c-head-native-mlf"
+        if native_bin_bytes is None:
+            native_bin_bytes = file_size_or_none(cold_c_dir / "products" / "bin" / "emlf")
+        native_cold_dir_bytes = dir_total_bytes_or_none(cold_c_dir)
+
+    llvm_bytes = llvm_art.get("bytes")
+    peak_rss_bytes = int(cold_native["peak_rss_bytes"])
+    sampled_rss_bytes = cold_native.get("sampled_process_tree_peak_rss_bytes")
+    obs_alloc_bytes = gc_raw.get("observed_allocated_bytes_at_collections")
+    peak_heap_bytes = gc_raw.get("peak_heap_bytes")
+
+    return {
+        "passed": bool(cold_native.get("passed", True)),
+        "wall_s": native_wall_s,
+        "cpu_s": round(float(cold_native["cpu_seconds"]), 4),
+        "user_s": safe_round(cold_native.get("user_seconds")),
+        "system_s": safe_round(cold_native.get("system_seconds")),
+        "ratio_over_ghc_wall": ratio_over_ghc,
+        "ratio_over_hosted_wall": ratio_over_hosted,
+        "setup_wall_s": safe_round(native_prod.get("setup_wall_seconds")),
+        "peak_rss_bytes": peak_rss_bytes,
+        "peak_rss_mib": bytes_to_mib(peak_rss_bytes),
+        "sampled_process_tree_peak_rss_mib": bytes_to_mib(
+            int(sampled_rss_bytes) if sampled_rss_bytes is not None else None
+        ),
+        "binary_bytes": native_bin_bytes,
+        "binary_mib": bytes_to_mib(native_bin_bytes),
+        "llvm_bytes": llvm_bytes,
+        "llvm_mib": bytes_to_mib(llvm_bytes),
+        "llvm_file_count": llvm_art.get("count"),
+        "cold_dir_bytes": native_cold_dir_bytes,
+        "cold_dir_mib": bytes_to_mib(native_cold_dir_bytes),
+        "gc": {
+            "measurement": gc_raw.get("measurement"),
+            "allocation_is_lower_bound": bool(gc_raw.get("allocation_is_lower_bound", True)),
+            "observed_allocated_bytes": int(obs_alloc_bytes) if obs_alloc_bytes is not None else None,
+            "observed_allocated_gib": bytes_to_gib(
+                int(obs_alloc_bytes) if obs_alloc_bytes is not None else None
+            ),
+            "collection_count": gc_raw.get("collection_count"),
+            "complete_collection_seconds": safe_round(gc_raw.get("complete_collection_seconds")),
+            "world_stopped_seconds": safe_round(gc_raw.get("world_stopped_seconds")),
+            "peak_heap_mib": bytes_to_mib(
+                int(peak_heap_bytes) if peak_heap_bytes is not None else None
+            ),
+            "stream_count": gc_raw.get("stream_count"),
+            "compiler_stream_count": gc_raw.get("compiler_stream_count"),
+            "manager_stream_count": gc_raw.get("manager_stream_count"),
+        },
+    }
+
+
 def build_entry(
     report: dict[str, Any],
     *,
@@ -79,6 +166,7 @@ def build_entry(
     commit_date: str | None = None,
     commit_message: str | None = None,
     commit_author: str | None = None,
+    native_backfill_error: str = "",
 ) -> dict[str, Any]:
     if report.get("schema") != "frozen-build-report-v1":
         raise ValueError(f"Unsupported report schema: {report.get('schema')!r}")
@@ -98,7 +186,6 @@ def build_entry(
         commit_message = commit_message or git_show_field(mlf_repo, head_sha, "%s")
         commit_author = commit_author or git_show_field(mlf_repo, head_sha, "%an")
 
-    # Report-declared artifact sizes
     head_artifacts = cold_head.get("artifacts") or {}
     ghc_artifacts = cold_a.get("artifacts") or {}
 
@@ -106,7 +193,6 @@ def build_entry(
     ghc_binary_bytes = (ghc_artifacts.get("emlf") or {}).get("bytes")
     emlf_program_ll_bytes = (head_artifacts.get("program_ll") or {}).get("bytes")
 
-    # Disk-measured artifact sizes (supplement + fallback)
     emlf_program_o_bytes = None
     emlf_cold_dir_bytes = None
     if benchmark_dir is not None and benchmark_dir.is_dir():
@@ -157,7 +243,14 @@ def build_entry(
         int(ghc_rts["max_live_bytes"]) if ghc_rts.get("max_live_bytes") is not None else None
     )
 
-    return {
+    native_metrics = build_native_metrics(
+        report,
+        ghc_wall_s=ghc_wall_s,
+        hosted_wall_s=emlf_wall_s,
+        benchmark_dir=benchmark_dir,
+    )
+
+    entry: dict[str, Any] = {
         "commit_sha": head_sha,
         "commit_short": head_sha[:7],
         "commit_date": commit_date or report["timestamp_utc"],
@@ -212,8 +305,12 @@ def build_entry(
                 "emlf_max_live_mib": bytes_to_mib(emlf_rts_max_live_bytes),
                 "ghc_max_live_mib": bytes_to_mib(ghc_rts_max_live_bytes),
             },
+            "native": native_metrics,
         },
     }
+    if native_backfill_error:
+        entry["native_backfill_error"] = native_backfill_error
+    return entry
 
 
 def load_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -233,6 +330,13 @@ def load_jsonl(path: Path) -> list[dict[str, Any]]:
     return entries
 
 
+def load_skipped(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
 def sort_key(entry: dict[str, Any]) -> tuple[str, str, str]:
     return (
         str(entry.get("commit_date") or entry.get("timestamp_utc") or ""),
@@ -248,9 +352,42 @@ def write_atomic(path: Path, content: str) -> None:
     tmp.replace(path)
 
 
+def sync_history_json(perf_repo: Path, merged: list[dict[str, Any]], skipped_count: int) -> None:
+    json_path = perf_repo / "docs" / "data" / "history.json"
+    payload = {
+        "schema": "mlf-perf-history-v1",
+        "repo": "mlf-lang/mlf",
+        "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "count": len(merged),
+        "skipped_count": skipped_count,
+        "entries": merged,
+    }
+    write_atomic(json_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+
+
+def record_skip(args: argparse.Namespace) -> int:
+    if not args.skip_sha:
+        raise ValueError("--skip-sha is required with --record-skip")
+    skipped_path = args.perf_repo / "data" / "backfill-skipped.json"
+    skipped = load_skipped(skipped_path)
+    skipped[args.skip_sha] = {
+        "reason": args.skip_reason or "historical build failed",
+        "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "trigger": args.trigger,
+        "run_url": args.run_url,
+    }
+    write_atomic(skipped_path, json.dumps(skipped, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+
+    jsonl_path = args.perf_repo / "data" / "history.jsonl"
+    existing = sorted(load_jsonl(jsonl_path), key=sort_key)
+    sync_history_json(args.perf_repo, existing, len(skipped))
+    print(f"Recorded backfill skip for {args.skip_sha[:7]}: {skipped[args.skip_sha]['reason']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report", type=Path, required=True, help="Path to benchmark report.json")
+    parser.add_argument("--report", type=Path, default=None, help="Path to benchmark report.json")
     parser.add_argument("--benchmark-dir", type=Path, default=None, help="Path to .mlf-build/frozen-build-benchmark")
     parser.add_argument("--producer-dir", type=Path, default=None, help="Path to .mlf-build/shared-ghc")
     parser.add_argument("--mlf-repo", type=Path, default=None, help="Path to mlf-lang/mlf git checkout")
@@ -261,7 +398,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--commit-date", default=None, help="Override commit ISO-8601 date")
     parser.add_argument("--commit-message", default=None, help="Override commit subject")
     parser.add_argument("--commit-author", default=None, help="Override commit author")
+    parser.add_argument("--native-backfill-error", default="", help="Optional error note if native backfill failed")
+    parser.add_argument("--record-skip", action="store_true", help="Record a skipped historical commit")
+    parser.add_argument("--skip-sha", default="", help="Commit SHA to mark skipped")
+    parser.add_argument("--skip-reason", default="", help="Reason the historical commit was skipped")
     args = parser.parse_args(argv)
+
+    if args.record_skip:
+        return record_skip(args)
+
+    if args.report is None:
+        raise ValueError("--report is required unless --record-skip is set")
 
     report = json.loads(args.report.read_text(encoding="utf-8"))
     new_entry = build_entry(
@@ -275,36 +422,42 @@ def main(argv: list[str] | None = None) -> int:
         commit_date=args.commit_date,
         commit_message=args.commit_message,
         commit_author=args.commit_author,
+        native_backfill_error=args.native_backfill_error,
     )
 
     jsonl_path = args.perf_repo / "data" / "history.jsonl"
-    json_path = args.perf_repo / "docs" / "data" / "history.json"
+    skipped_path = args.perf_repo / "data" / "backfill-skipped.json"
 
     existing = load_jsonl(jsonl_path)
     by_sha: dict[str, dict[str, Any]] = {str(item["commit_sha"]): item for item in existing}
     by_sha[new_entry["commit_sha"]] = new_entry
     merged = sorted(by_sha.values(), key=sort_key)
 
+    skipped = load_skipped(skipped_path)
+    if new_entry["commit_sha"] in skipped:
+        del skipped[new_entry["commit_sha"]]
+        write_atomic(skipped_path, json.dumps(skipped, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+
     jsonl_text = "".join(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n" for item in merged)
     write_atomic(jsonl_path, jsonl_text)
-
-    payload = {
-        "schema": "mlf-perf-history-v1",
-        "repo": "mlf-lang/mlf",
-        "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "count": len(merged),
-        "entries": merged,
-    }
-    write_atomic(json_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+    sync_history_json(args.perf_repo, merged, len(skipped))
 
     m = new_entry["metrics"]
+    nat = m.get("native")
+    nat_str = (
+        f" | native wall={nat['wall_s']}s ({nat['ratio_over_ghc_wall']}x ghc) "
+        f"rss={nat['peak_rss_mib']}MiB bin={nat['binary_mib']}MiB "
+        f"bdwgc>={nat['gc']['observed_allocated_gib']}GiB"
+        if nat
+        else ""
+    )
     print(
         f"Recorded {new_entry['commit_short']} | "
         f"wall emlf={m['wall_time']['emlf_s']}s ghc={m['wall_time']['ghc_s']}s ({m['wall_time']['ratio']}x) | "
         f"rss emlf={m['peak_rss']['emlf_mib']}MiB ghc={m['peak_rss']['ghc_mib']}MiB | "
         f"bin emlf={m['artifact_size']['emlf_binary_mib']}MiB ghc={m['artifact_size']['ghc_binary_mib']}MiB | "
-        f"rts emlf={m['rts_allocated']['emlf_gib']}GiB ghc={m['rts_allocated']['ghc_gib']}GiB | "
-        f"total entries={len(merged)}"
+        f"rts emlf={m['rts_allocated']['emlf_gib']}GiB ghc={m['rts_allocated']['ghc_gib']}GiB"
+        f"{nat_str} | total entries={len(merged)}"
     )
     return 0
 
