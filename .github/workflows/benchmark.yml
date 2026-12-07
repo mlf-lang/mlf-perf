@@ -2,8 +2,8 @@ name: Frozen Build Performance Benchmark
 
 on:
   schedule:
-    # Run hourly at :15 UTC to track main and backfill historical commits
-    - cron: '15 * * * *'
+    # Run hourly at :37 UTC (off-peak minute) to track main and backfill historical commits
+    - cron: '37 * * * *'
   repository_dispatch:
     types: [mlf-main-push]
   workflow_dispatch:

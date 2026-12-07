@@ -21,6 +21,6 @@ Continuous performance tracking for [`mlf-lang/mlf`](https://github.com/mlf-lang
 
 ## Triggers & Hourly Historical Backfill
 
-- **Scheduled (`15 * * * *`)**: Runs hourly. Prioritizes unrecorded `mlf` `main` HEAD; once `main` is recorded, walks `--first-parent` history back to `ac04460d` (`crate-build-v1`) to backfill missing commits or upgrade A+B-only entries with Native C (back to `5030b7bd`), recording unbuildable historical commits in [`data/backfill-skipped.json`](data/backfill-skipped.json).
+- **Scheduled (`37 * * * *`)**: Runs hourly. Prioritizes unrecorded `mlf` `main` HEAD; once `main` is recorded, walks `--first-parent` history back to `ac04460d` (`crate-build-v1`) to backfill missing commits or upgrade A+B-only entries with Native C (back to `5030b7bd`), recording unbuildable historical commits in [`data/backfill-skipped.json`](data/backfill-skipped.json).
 - **Repository Dispatch**: `event_type: mlf-main-push` with `client_payload.sha` from `mlf-lang/mlf`.
 - **Manual Dispatch**: `workflow_dispatch` with `mlf_ref` (branch, tag, SHA, or `"auto"` for next backfill target) and `include_native` toggle.
