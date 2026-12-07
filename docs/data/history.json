@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-07T04:48:51.747877+00:00",
-  "count": 4,
+  "updated_at": "2026-12-07T05:19:35.589370+00:00",
+  "count": 5,
   "skipped_count": 0,
   "entries": [
     {
@@ -325,6 +325,96 @@
             "complete_collection_seconds": 331.4835,
             "world_stopped_seconds": 306.3019,
             "peak_heap_mib": 2975.94,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "438896983e8d928fc5463093e941bff4fa6b67b7",
+      "commit_short": "4388969",
+      "commit_date": "2026-12-07T03:48:38Z",
+      "commit_message": "Clarify package cache and checked crate artifact compatibility",
+      "commit_author": "patrick",
+      "timestamp_utc": "2026-12-07T04:56:39.268107+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47749918694",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47749918694",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 137.071,
+          "ghc_s": 125.0328,
+          "ratio": 1.0963,
+          "emlf_cpu_s": 136.8553,
+          "ghc_cpu_s": 124.9342,
+          "emlf_frontend_s": 101.383,
+          "emlf_llvm_obj_s": 35.4742,
+          "emlf_link_s": 0.2138
+        },
+        "peak_rss": {
+          "emlf_bytes": 1072209920,
+          "emlf_mib": 1022.54,
+          "emlf_frontend_bytes": 972709888,
+          "emlf_frontend_mib": 927.65,
+          "ghc_bytes": 1028108288,
+          "ghc_mib": 980.48
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712313,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": 19281856,
+          "program_o_mib": 18.39,
+          "producer_emlf_bytes": 30412704,
+          "producer_emlf_mib": 29.0,
+          "emlf_cold_dir_bytes": 287092608,
+          "emlf_cold_dir_mib": 273.79
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233559292384,
+          "emlf_gib": 217.519,
+          "ghc_bytes": 192457668336,
+          "ghc_gib": 179.24,
+          "emlf_max_live_mib": 308.04,
+          "ghc_max_live_mib": 310.56
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 871.9511,
+          "cpu_s": 871.7345,
+          "user_s": 834.9665,
+          "system_s": 36.768,
+          "ratio_over_ghc_wall": 6.9738,
+          "ratio_over_hosted_wall": 6.3613,
+          "setup_wall_s": 230.8002,
+          "peak_rss_bytes": 3557928960,
+          "peak_rss_mib": 3393.11,
+          "sampled_process_tree_peak_rss_mib": 3393.11,
+          "binary_bytes": 20502568,
+          "binary_mib": 19.55,
+          "llvm_bytes": 112069041,
+          "llvm_mib": 106.88,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 437059813,
+          "cold_dir_mib": 416.81,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 833517517168,
+            "observed_allocated_gib": 776.274,
+            "collection_count": 1604,
+            "complete_collection_seconds": 314.3166,
+            "world_stopped_seconds": 290.4362,
+            "peak_heap_mib": 3104.12,
             "stream_count": 26,
             "compiler_stream_count": 10,
             "manager_stream_count": 16
