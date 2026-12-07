@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-07T16:17:41.314484+00:00",
-  "count": 19,
+  "updated_at": "2026-12-07T18:20:32.828219+00:00",
+  "count": 20,
   "skipped_count": 0,
   "entries": [
     {
@@ -1675,6 +1675,96 @@
             "complete_collection_seconds": 85.724,
             "world_stopped_seconds": 81.9644,
             "peak_heap_mib": 2472.12,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "f8d127444fc1b467cbb482ccf85f0fb3e399098e",
+      "commit_short": "f8d1274",
+      "commit_date": "2026-12-07T17:01:10Z",
+      "commit_message": "Revert \"perf(package): reduce single-core mlfpkg I/O, process spawn, and validation overhead (PR-1a)\"",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-07T18:03:29.546967+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47884302792",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47884302792",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 135.7157,
+          "ghc_s": 118.951,
+          "ratio": 1.1409,
+          "emlf_cpu_s": 135.5766,
+          "ghc_cpu_s": 118.8564,
+          "emlf_frontend_s": 100.3102,
+          "emlf_llvm_obj_s": 35.2972,
+          "emlf_link_s": 0.1083
+        },
+        "peak_rss": {
+          "emlf_bytes": 1100488704,
+          "emlf_mib": 1049.51,
+          "emlf_frontend_bytes": 1100488704,
+          "emlf_frontend_mib": 1049.51,
+          "ghc_bytes": 1002897408,
+          "ghc_mib": 956.44
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15656888,
+          "emlf_binary_mib": 14.93,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81911479,
+          "program_ll_mib": 78.12,
+          "program_o_bytes": 19304608,
+          "program_o_mib": 18.41,
+          "producer_emlf_bytes": 31717288,
+          "producer_emlf_mib": 30.25,
+          "emlf_cold_dir_bytes": 287384256,
+          "emlf_cold_dir_mib": 274.07
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233785135136,
+          "emlf_gib": 217.729,
+          "ghc_bytes": 192457398416,
+          "ghc_gib": 179.24,
+          "emlf_max_live_mib": 342.88,
+          "ghc_max_live_mib": 308.63
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 528.9281,
+          "cpu_s": 528.6372,
+          "user_s": 505.5561,
+          "system_s": 23.0811,
+          "ratio_over_ghc_wall": 4.4466,
+          "ratio_over_hosted_wall": 3.8973,
+          "setup_wall_s": 227.6385,
+          "peak_rss_bytes": 2815844352,
+          "peak_rss_mib": 2685.4,
+          "sampled_process_tree_peak_rss_mib": 2685.4,
+          "binary_bytes": 20579632,
+          "binary_mib": 19.63,
+          "llvm_bytes": 112324992,
+          "llvm_mib": 107.12,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 437218735,
+          "cold_dir_mib": 416.96,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 55742916304,
+            "observed_allocated_gib": 51.915,
+            "collection_count": 257,
+            "complete_collection_seconds": 87.2958,
+            "world_stopped_seconds": 84.8652,
+            "peak_heap_mib": 2368.12,
             "stream_count": 26,
             "compiler_stream_count": 10,
             "manager_stream_count": 16
