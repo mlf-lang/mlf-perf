@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-07T06:32:24.294645+00:00",
-  "count": 7,
+  "updated_at": "2026-12-07T07:11:21.249853+00:00",
+  "count": 8,
   "skipped_count": 0,
   "entries": [
     {
@@ -595,6 +595,96 @@
             "complete_collection_seconds": 401.7319,
             "world_stopped_seconds": 361.4321,
             "peak_heap_mib": 3120.12,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "7246786140121c1f3723495a4b50f82c26c4e2f5",
+      "commit_short": "7246786",
+      "commit_date": "2026-12-07T06:06:13Z",
+      "commit_message": "Allow async parity to consume a verified Linux GHC O2 producer",
+      "commit_author": "patrick",
+      "timestamp_utc": "2026-12-07T06:45:45.728528+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47765420465",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47765420465",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 157.0827,
+          "ghc_s": 140.6965,
+          "ratio": 1.1165,
+          "emlf_cpu_s": 157.0106,
+          "ghc_cpu_s": 140.4294,
+          "emlf_frontend_s": 125.6909,
+          "emlf_llvm_obj_s": 31.2814,
+          "emlf_link_s": 0.1103
+        },
+        "peak_rss": {
+          "emlf_bytes": 1072054272,
+          "emlf_mib": 1022.39,
+          "emlf_frontend_bytes": 1039912960,
+          "emlf_frontend_mib": 991.74,
+          "ghc_bytes": 1076350976,
+          "ghc_mib": 1026.49
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712313,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": 19281856,
+          "program_o_mib": 18.39,
+          "producer_emlf_bytes": 30895032,
+          "producer_emlf_mib": 29.46,
+          "emlf_cold_dir_bytes": 287092748,
+          "emlf_cold_dir_mib": 273.79
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233730052592,
+          "emlf_gib": 217.678,
+          "ghc_bytes": 192457972320,
+          "ghc_gib": 179.24,
+          "emlf_max_live_mib": 314.13,
+          "ghc_max_live_mib": 332.5
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 957.5213,
+          "cpu_s": 956.9083,
+          "user_s": 882.9028,
+          "system_s": 74.0055,
+          "ratio_over_ghc_wall": 6.8056,
+          "ratio_over_hosted_wall": 6.0957,
+          "setup_wall_s": 268.8884,
+          "peak_rss_bytes": 3544150016,
+          "peak_rss_mib": 3379.96,
+          "sampled_process_tree_peak_rss_mib": 3379.96,
+          "binary_bytes": 20502568,
+          "binary_mib": 19.55,
+          "llvm_bytes": 112069041,
+          "llvm_mib": 106.88,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 437082356,
+          "cold_dir_mib": 416.83,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 832986116560,
+            "observed_allocated_gib": 775.779,
+            "collection_count": 1596,
+            "complete_collection_seconds": 365.528,
+            "world_stopped_seconds": 329.0296,
+            "peak_heap_mib": 3087.94,
             "stream_count": 26,
             "compiler_stream_count": 10,
             "manager_stream_count": 16
