@@ -31,7 +31,7 @@ jobs:
   benchmark:
     name: Run frozen MLF cold-build benchmark
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     outputs:
       deploy_pages: ${{ steps.publish.outputs.deploy_pages || 'false' }}
     steps:
@@ -76,6 +76,13 @@ jobs:
           rm -rf "$RUNNER_TEMP/mlf-harness"
           mkdir -p "$RUNNER_TEMP/mlf-harness/tools"
           cp -R tools/performance "$RUNNER_TEMP/mlf-harness/tools/performance"
+          if [ ! -f "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/native.py" ] || ! grep -q 'def project(' "$RUNNER_TEMP/mlf-harness/tools/performance/full-compiler/split_workload.py"; then
+            echo "mlf main does not include Native harness yet; applying mlf-perf fallback harness overlay"
+            cp .mlf-perf-repo/harness/tools/performance/frozen-build/benchmark.py "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/benchmark.py"
+            cp .mlf-perf-repo/harness/tools/performance/frozen-build/config.json "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/config.json"
+            cp .mlf-perf-repo/harness/tools/performance/frozen-build/native.py "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/native.py"
+            cp .mlf-perf-repo/harness/tools/performance/full-compiler/split_workload.py "$RUNNER_TEMP/mlf-harness/tools/performance/full-compiler/split_workload.py"
+          fi
           rm -rf .mlf-perf-repo
 
       - name: Install verified direct-host GHC
