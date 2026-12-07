@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-07T05:48:12.881823+00:00",
-  "count": 6,
+  "updated_at": "2026-12-07T06:32:24.294645+00:00",
+  "count": 7,
   "skipped_count": 0,
   "entries": [
     {
@@ -505,6 +505,96 @@
             "complete_collection_seconds": 303.8965,
             "world_stopped_seconds": 281.028,
             "peak_heap_mib": 3136.12,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "a3ef64289a49bcac7d4edb7b18ac865d5314622e",
+      "commit_short": "a3ef642",
+      "commit_date": "2026-12-07T05:15:09Z",
+      "commit_message": "feat(frontend,crates): freeze MLFCI-6 protocol and Wave F2 surface AST foundation (#150)",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-07T06:02:12.457214+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47759813715",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47759813715",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 184.6906,
+          "ghc_s": 164.6331,
+          "ratio": 1.1218,
+          "emlf_cpu_s": 184.3211,
+          "ghc_cpu_s": 164.2941,
+          "emlf_frontend_s": 144.4452,
+          "emlf_llvm_obj_s": 40.0276,
+          "emlf_link_s": 0.2178
+        },
+        "peak_rss": {
+          "emlf_bytes": 1072136192,
+          "emlf_mib": 1022.47,
+          "emlf_frontend_bytes": 1039912960,
+          "emlf_frontend_mib": 991.74,
+          "ghc_bytes": 1085411328,
+          "ghc_mib": 1035.13
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712313,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": 19281856,
+          "program_o_mib": 18.39,
+          "producer_emlf_bytes": 30895032,
+          "producer_emlf_mib": 29.46,
+          "emlf_cold_dir_bytes": 287092750,
+          "emlf_cold_dir_mib": 273.79
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233730052592,
+          "emlf_gib": 217.678,
+          "ghc_bytes": 192458442192,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 314.13,
+          "ghc_max_live_mib": 312.36
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 1122.7869,
+          "cpu_s": 1122.1638,
+          "user_s": 1037.5525,
+          "system_s": 84.6114,
+          "ratio_over_ghc_wall": 6.8199,
+          "ratio_over_hosted_wall": 6.0793,
+          "setup_wall_s": 327.3572,
+          "peak_rss_bytes": 3573018624,
+          "peak_rss_mib": 3407.5,
+          "sampled_process_tree_peak_rss_mib": 3407.5,
+          "binary_bytes": 20502568,
+          "binary_mib": 19.55,
+          "llvm_bytes": 112069041,
+          "llvm_mib": 106.88,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 437055102,
+          "cold_dir_mib": 416.81,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 834071514976,
+            "observed_allocated_gib": 776.79,
+            "collection_count": 1613,
+            "complete_collection_seconds": 401.7319,
+            "world_stopped_seconds": 361.4321,
+            "peak_heap_mib": 3120.12,
             "stream_count": 26,
             "compiler_stream_count": 10,
             "manager_stream_count": 16
