@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-07T07:52:53.187051+00:00",
-  "count": 9,
+  "updated_at": "2026-12-07T08:48:20.619111+00:00",
+  "count": 10,
   "skipped_count": 0,
   "entries": [
     {
@@ -775,6 +775,96 @@
             "complete_collection_seconds": 377.9756,
             "world_stopped_seconds": 335.4159,
             "peak_heap_mib": 3191.94,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "2ba5de467158d8ab17430d95c1916032e0e537d6",
+      "commit_short": "2ba5de4",
+      "commit_date": "2026-12-07T07:18:33Z",
+      "commit_message": "feat(frontend): support fallthrough guards and ordinary otherwise in mlf-haskell-v1 (#140)",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-07T08:27:15.119011+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47779439217",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47779439217",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 123.9151,
+          "ghc_s": 111.2136,
+          "ratio": 1.1142,
+          "emlf_cpu_s": 123.6503,
+          "ghc_cpu_s": 111.1238,
+          "emlf_frontend_s": 92.0157,
+          "emlf_llvm_obj_s": 31.6893,
+          "emlf_link_s": 0.2101
+        },
+        "peak_rss": {
+          "emlf_bytes": 1072128000,
+          "emlf_mib": 1022.46,
+          "emlf_frontend_bytes": 964808704,
+          "emlf_frontend_mib": 920.11,
+          "ghc_bytes": 1069088768,
+          "ghc_mib": 1019.56
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712313,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": 19281856,
+          "program_o_mib": 18.39,
+          "producer_emlf_bytes": 30943936,
+          "producer_emlf_mib": 29.51,
+          "emlf_cold_dir_bytes": 287092743,
+          "emlf_cold_dir_mib": 273.79
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233735376080,
+          "emlf_gib": 217.683,
+          "ghc_bytes": 192457610088,
+          "ghc_gib": 179.24,
+          "emlf_max_live_mib": 306.72,
+          "ghc_max_live_mib": 316.8
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 809.5464,
+          "cpu_s": 809.246,
+          "user_s": 777.6349,
+          "system_s": 31.6111,
+          "ratio_over_ghc_wall": 7.2792,
+          "ratio_over_hosted_wall": 6.5331,
+          "setup_wall_s": 210.4545,
+          "peak_rss_bytes": 3400073216,
+          "peak_rss_mib": 3242.56,
+          "sampled_process_tree_peak_rss_mib": 3242.56,
+          "binary_bytes": 20502568,
+          "binary_mib": 19.55,
+          "llvm_bytes": 112069041,
+          "llvm_mib": 106.88,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 437065952,
+          "cold_dir_mib": 416.82,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 833240262832,
+            "observed_allocated_gib": 776.015,
+            "collection_count": 1606,
+            "complete_collection_seconds": 278.7815,
+            "world_stopped_seconds": 261.3632,
+            "peak_heap_mib": 2968.12,
             "stream_count": 26,
             "compiler_stream_count": 10,
             "manager_stream_count": 16
