@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-07T07:11:21.249853+00:00",
-  "count": 8,
+  "updated_at": "2026-12-07T07:52:53.187051+00:00",
+  "count": 9,
   "skipped_count": 0,
   "entries": [
     {
@@ -685,6 +685,96 @@
             "complete_collection_seconds": 365.528,
             "world_stopped_seconds": 329.0296,
             "peak_heap_mib": 3087.94,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "c46342e6d2ef99455233a3557778cefc4f029e6f",
+      "commit_short": "c46342e",
+      "commit_date": "2026-12-07T06:07:09Z",
+      "commit_message": "ci: track native frozen cold builds after main updates",
+      "commit_author": "patrick",
+      "timestamp_utc": "2026-12-07T07:20:07.527806+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47769619400",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47769619400",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 211.6616,
+          "ghc_s": 186.1048,
+          "ratio": 1.1373,
+          "emlf_cpu_s": 211.3871,
+          "ghc_cpu_s": 185.9947,
+          "emlf_frontend_s": 164.0428,
+          "emlf_llvm_obj_s": 47.3917,
+          "emlf_link_s": 0.227
+        },
+        "peak_rss": {
+          "emlf_bytes": 1071894528,
+          "emlf_mib": 1022.24,
+          "emlf_frontend_bytes": 1039908864,
+          "emlf_frontend_mib": 991.73,
+          "ghc_bytes": 1084571648,
+          "ghc_mib": 1034.33
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712313,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": 19281856,
+          "program_o_mib": 18.39,
+          "producer_emlf_bytes": 30895032,
+          "producer_emlf_mib": 29.46,
+          "emlf_cold_dir_bytes": 287092750,
+          "emlf_cold_dir_mib": 273.79
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233730052592,
+          "emlf_gib": 217.678,
+          "ghc_bytes": 192458720512,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 314.13,
+          "ghc_max_live_mib": 312.37
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 1196.4658,
+          "cpu_s": 1195.9422,
+          "user_s": 1105.3331,
+          "system_s": 90.6091,
+          "ratio_over_ghc_wall": 6.429,
+          "ratio_over_hosted_wall": 5.6527,
+          "setup_wall_s": 356.0795,
+          "peak_rss_bytes": 3649695744,
+          "peak_rss_mib": 3480.62,
+          "sampled_process_tree_peak_rss_mib": 3480.62,
+          "binary_bytes": 20502568,
+          "binary_mib": 19.55,
+          "llvm_bytes": 112069041,
+          "llvm_mib": 106.88,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 437065213,
+          "cold_dir_mib": 416.82,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 834274775632,
+            "observed_allocated_gib": 776.979,
+            "collection_count": 1573,
+            "complete_collection_seconds": 377.9756,
+            "world_stopped_seconds": 335.4159,
+            "peak_heap_mib": 3191.94,
             "stream_count": 26,
             "compiler_stream_count": 10,
             "manager_stream_count": 16
