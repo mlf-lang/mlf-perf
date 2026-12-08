@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-08T17:36:46.991592+00:00",
-  "count": 44,
+  "updated_at": "2026-12-08T18:02:48.914866+00:00",
+  "count": 45,
   "skipped_count": 0,
   "entries": [
     {
@@ -3925,6 +3925,96 @@
             "complete_collection_seconds": 49.7196,
             "world_stopped_seconds": 48.4654,
             "peak_heap_mib": 1676.28,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "02ec4b6adf06f97c8054fcd58f19be654f870246",
+      "commit_short": "02ec4b6",
+      "commit_date": "2026-12-08T16:44:39Z",
+      "commit_message": "llvm: optimize small low-allocation ordinary workers under noinline",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-08T17:45:23.796939+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "48118825072",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/48118825072",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 169.7156,
+          "ghc_s": 166.7117,
+          "ratio": 1.018,
+          "emlf_cpu_s": 169.3679,
+          "ghc_cpu_s": 166.5871,
+          "emlf_frontend_s": 124.195,
+          "emlf_llvm_obj_s": 45.3016,
+          "emlf_link_s": 0.219
+        },
+        "peak_rss": {
+          "emlf_bytes": 1046556672,
+          "emlf_mib": 998.07,
+          "emlf_frontend_bytes": 1042694144,
+          "emlf_frontend_mib": 994.39,
+          "ghc_bytes": 1018503168,
+          "ghc_mib": 971.32
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 14776264,
+          "emlf_binary_mib": 14.09,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 74404591,
+          "program_ll_mib": 70.96,
+          "program_o_bytes": 17378840,
+          "program_o_mib": 16.57,
+          "producer_emlf_bytes": 33241832,
+          "producer_emlf_mib": 31.7,
+          "emlf_cold_dir_bytes": 277154163,
+          "emlf_cold_dir_mib": 264.31
+        },
+        "rts_allocated": {
+          "emlf_bytes": 190883941992,
+          "emlf_gib": 177.775,
+          "ghc_bytes": 192458629640,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 381.36,
+          "ghc_max_live_mib": 280.57
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 404.9433,
+          "cpu_s": 404.2863,
+          "user_s": 371.1666,
+          "system_s": 33.1197,
+          "ratio_over_ghc_wall": 2.429,
+          "ratio_over_hosted_wall": 2.386,
+          "setup_wall_s": 289.2684,
+          "peak_rss_bytes": 2035900416,
+          "peak_rss_mib": 1941.59,
+          "sampled_process_tree_peak_rss_mib": 2781.57,
+          "binary_bytes": 19012856,
+          "binary_mib": 18.13,
+          "llvm_bytes": 93836570,
+          "llvm_mib": 89.49,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 396925646,
+          "cold_dir_mib": 378.54,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 40655316352,
+            "observed_allocated_gib": 37.863,
+            "collection_count": 171,
+            "complete_collection_seconds": 43.647,
+            "world_stopped_seconds": 42.2707,
+            "peak_heap_mib": 1781.01,
             "stream_count": 11,
             "compiler_stream_count": 10,
             "manager_stream_count": 1
