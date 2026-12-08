@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-08T13:06:26.173810+00:00",
-  "count": 38,
+  "updated_at": "2026-12-08T14:46:52.780161+00:00",
+  "count": 39,
   "skipped_count": 0,
   "entries": [
     {
@@ -3385,6 +3385,96 @@
             "complete_collection_seconds": 36.7109,
             "world_stopped_seconds": 35.9034,
             "peak_heap_mib": 1661.94,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "00a2fbbbe0367ddb6156d85bc4eb5ae0c3517c8e",
+      "commit_short": "00a2fbb",
+      "commit_date": "2026-12-08T13:45:10Z",
+      "commit_message": "perf(llvm): peel CPR scrutinee wrappers and sink dead-let consumer spines",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-08T14:33:47.902356+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "48081563686",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/48081563686",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 124.0043,
+          "ghc_s": 126.4546,
+          "ratio": 0.9806,
+          "emlf_cpu_s": 123.872,
+          "ghc_cpu_s": 126.3067,
+          "emlf_frontend_s": 94.3722,
+          "emlf_llvm_obj_s": 29.5235,
+          "emlf_link_s": 0.1086
+        },
+        "peak_rss": {
+          "emlf_bytes": 1051217920,
+          "emlf_mib": 1002.52,
+          "emlf_frontend_bytes": 1051217920,
+          "emlf_frontend_mib": 1002.52,
+          "ghc_bytes": 1070968832,
+          "ghc_mib": 1021.36
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 14776272,
+          "emlf_binary_mib": 14.09,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 74416527,
+          "program_ll_mib": 70.97,
+          "program_o_bytes": 17355192,
+          "program_o_mib": 16.55,
+          "producer_emlf_bytes": 33245168,
+          "producer_emlf_mib": 31.71,
+          "emlf_cold_dir_bytes": 277142455,
+          "emlf_cold_dir_mib": 264.3
+        },
+        "rts_allocated": {
+          "emlf_bytes": 189311480552,
+          "emlf_gib": 176.31,
+          "ghc_bytes": 192457842496,
+          "ghc_gib": 179.24,
+          "emlf_max_live_mib": 383.6,
+          "ghc_max_live_mib": 319.64
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 310.2501,
+          "cpu_s": 309.7884,
+          "user_s": 279.6758,
+          "system_s": 30.1127,
+          "ratio_over_ghc_wall": 2.4535,
+          "ratio_over_hosted_wall": 2.5019,
+          "setup_wall_s": 214.3999,
+          "peak_rss_bytes": 1953079296,
+          "peak_rss_mib": 1862.6,
+          "sampled_process_tree_peak_rss_mib": 2726.9,
+          "binary_bytes": 19033232,
+          "binary_mib": 18.15,
+          "llvm_bytes": 93870506,
+          "llvm_mib": 89.52,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 396982555,
+          "cold_dir_mib": 378.59,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 40534347536,
+            "observed_allocated_gib": 37.751,
+            "collection_count": 171,
+            "complete_collection_seconds": 44.4961,
+            "world_stopped_seconds": 43.337,
+            "peak_heap_mib": 1701.95,
             "stream_count": 11,
             "compiler_stream_count": 10,
             "manager_stream_count": 1
