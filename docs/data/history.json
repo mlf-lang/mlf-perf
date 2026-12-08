@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-08T09:01:13.407310+00:00",
-  "count": 32,
+  "updated_at": "2026-12-08T09:29:34.993727+00:00",
+  "count": 33,
   "skipped_count": 0,
   "entries": [
     {
@@ -2844,6 +2844,96 @@
             "collection_count": 181,
             "complete_collection_seconds": 55.6508,
             "world_stopped_seconds": 53.4124,
+            "peak_heap_mib": 2128.12,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "b8fb1b518e6e8795438002a46d4e18505e9d55d8",
+      "commit_short": "b8fb1b5",
+      "commit_date": "2026-12-08T07:47:10Z",
+      "commit_message": "perf(crates+llvm): specialize cross-crate recursive HOFs per crate via SAT and prefix common-call specialization",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-08T09:10:03.602858+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "48022998079",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/48022998079",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 184.5375,
+          "ghc_s": 169.0105,
+          "ratio": 1.0919,
+          "emlf_cpu_s": 184.3065,
+          "ghc_cpu_s": 168.9065,
+          "emlf_frontend_s": 142.6962,
+          "emlf_llvm_obj_s": 41.6236,
+          "emlf_link_s": 0.2178
+        },
+        "peak_rss": {
+          "emlf_bytes": 1049579520,
+          "emlf_mib": 1000.96,
+          "emlf_frontend_bytes": 1049579520,
+          "emlf_frontend_mib": 1000.96,
+          "ghc_bytes": 1073598464,
+          "ghc_mib": 1023.86
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 14750168,
+          "emlf_binary_mib": 14.07,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 73734843,
+          "program_ll_mib": 70.32,
+          "program_o_bytes": 17303664,
+          "program_o_mib": 16.5,
+          "producer_emlf_bytes": 33053032,
+          "producer_emlf_mib": 31.52,
+          "emlf_cold_dir_bytes": 276383145,
+          "emlf_cold_dir_mib": 263.58
+        },
+        "rts_allocated": {
+          "emlf_bytes": 194712565448,
+          "emlf_gib": 181.34,
+          "ghc_bytes": 192459010232,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 383.6,
+          "ghc_max_live_mib": 317.3
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 497.3857,
+          "cpu_s": 496.9675,
+          "user_s": 461.0155,
+          "system_s": 35.952,
+          "ratio_over_ghc_wall": 2.9429,
+          "ratio_over_hosted_wall": 2.6953,
+          "setup_wall_s": 305.4032,
+          "peak_rss_bytes": 2541711360,
+          "peak_rss_mib": 2423.96,
+          "sampled_process_tree_peak_rss_mib": 3368.71,
+          "binary_bytes": 18960696,
+          "binary_mib": 18.08,
+          "llvm_bytes": 92229121,
+          "llvm_mib": 87.96,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 395591627,
+          "cold_dir_mib": 377.27,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 43099436160,
+            "observed_allocated_gib": 40.139,
+            "collection_count": 186,
+            "complete_collection_seconds": 68.965,
+            "world_stopped_seconds": 66.2455,
             "peak_heap_mib": 2128.12,
             "stream_count": 11,
             "compiler_stream_count": 10,
