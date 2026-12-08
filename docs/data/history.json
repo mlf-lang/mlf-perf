@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-08T09:29:34.993727+00:00",
-  "count": 33,
+  "updated_at": "2026-12-08T11:23:17.441963+00:00",
+  "count": 34,
   "skipped_count": 0,
   "entries": [
     {
@@ -2935,6 +2935,96 @@
             "complete_collection_seconds": 68.965,
             "world_stopped_seconds": 66.2455,
             "peak_heap_mib": 2128.12,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "9eab983eeb2f7b72c13973e9afb10ebb091f6eb7",
+      "commit_short": "9eab983",
+      "commit_date": "2026-12-08T10:15:25Z",
+      "commit_message": "tests: wire precise old-gen suite, LSan leak stress, NativeABI and catalogs",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-08T11:09:00.295577+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "48045647240",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/48045647240",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 140.3203,
+          "ghc_s": 132.2878,
+          "ratio": 1.0607,
+          "emlf_cpu_s": 140.1022,
+          "ghc_cpu_s": 132.0826,
+          "emlf_frontend_s": 110.6525,
+          "emlf_llvm_obj_s": 29.5593,
+          "emlf_link_s": 0.1086
+        },
+        "peak_rss": {
+          "emlf_bytes": 1049575424,
+          "emlf_mib": 1000.95,
+          "emlf_frontend_bytes": 1049575424,
+          "emlf_frontend_mib": 1000.95,
+          "ghc_bytes": 1068834816,
+          "ghc_mib": 1019.32
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 14792608,
+          "emlf_binary_mib": 14.11,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 73734843,
+          "program_ll_mib": 70.32,
+          "program_o_bytes": 17303664,
+          "program_o_mib": 16.5,
+          "producer_emlf_bytes": 33053032,
+          "producer_emlf_mib": 31.52,
+          "emlf_cold_dir_bytes": 276425581,
+          "emlf_cold_dir_mib": 263.62
+        },
+        "rts_allocated": {
+          "emlf_bytes": 194712565448,
+          "emlf_gib": 181.34,
+          "ghc_bytes": 192458359896,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 383.6,
+          "ghc_max_live_mib": 319.0
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 357.0397,
+          "cpu_s": 356.4326,
+          "user_s": 323.6037,
+          "system_s": 32.8289,
+          "ratio_over_ghc_wall": 2.699,
+          "ratio_over_hosted_wall": 2.5445,
+          "setup_wall_s": 214.8658,
+          "peak_rss_bytes": 2377576448,
+          "peak_rss_mib": 2267.43,
+          "sampled_process_tree_peak_rss_mib": 3114.92,
+          "binary_bytes": 19002712,
+          "binary_mib": 18.12,
+          "llvm_bytes": 92229121,
+          "llvm_mib": 87.96,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 394912427,
+          "cold_dir_mib": 376.62,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 43593005504,
+            "observed_allocated_gib": 40.599,
+            "collection_count": 182,
+            "complete_collection_seconds": 58.5933,
+            "world_stopped_seconds": 57.3419,
+            "peak_heap_mib": 2138.53,
             "stream_count": 11,
             "compiler_stream_count": 10,
             "manager_stream_count": 1
