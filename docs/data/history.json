@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-08T17:12:48.285840+00:00",
-  "count": 43,
+  "updated_at": "2026-12-08T17:36:46.991592+00:00",
+  "count": 44,
   "skipped_count": 0,
   "entries": [
     {
@@ -3835,6 +3835,96 @@
             "complete_collection_seconds": 48.1669,
             "world_stopped_seconds": 46.9381,
             "peak_heap_mib": 1647.98,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "89eabcaceb453f39fc7e22d728ae6c3f508f208e",
+      "commit_short": "89eabca",
+      "commit_date": "2026-12-08T16:02:47Z",
+      "commit_message": "fix(tests): lower CoreHelpers scripts via dual-channel precompiled Prelude imports",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-08T17:21:03.878650+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "48111789146",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/48111789146",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 154.568,
+          "ghc_s": 147.3409,
+          "ratio": 1.0491,
+          "emlf_cpu_s": 154.258,
+          "ghc_cpu_s": 146.34,
+          "emlf_frontend_s": 117.2489,
+          "emlf_llvm_obj_s": 37.1017,
+          "emlf_link_s": 0.2175
+        },
+        "peak_rss": {
+          "emlf_bytes": 1042706432,
+          "emlf_mib": 994.4,
+          "emlf_frontend_bytes": 1042706432,
+          "emlf_frontend_mib": 994.4,
+          "ghc_bytes": 1078210560,
+          "ghc_mib": 1028.26
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 14776264,
+          "emlf_binary_mib": 14.09,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 74416527,
+          "program_ll_mib": 70.97,
+          "program_o_bytes": 17355192,
+          "program_o_mib": 16.55,
+          "producer_emlf_bytes": 33241672,
+          "producer_emlf_mib": 31.7,
+          "emlf_cold_dir_bytes": 277142449,
+          "emlf_cold_dir_mib": 264.3
+        },
+        "rts_allocated": {
+          "emlf_bytes": 190883976160,
+          "emlf_gib": 177.775,
+          "ghc_bytes": 192458370360,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 381.36,
+          "ghc_max_live_mib": 314.54
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 360.9836,
+          "cpu_s": 360.3742,
+          "user_s": 329.1885,
+          "system_s": 31.1857,
+          "ratio_over_ghc_wall": 2.45,
+          "ratio_over_hosted_wall": 2.3354,
+          "setup_wall_s": 262.3197,
+          "peak_rss_bytes": 1917775872,
+          "peak_rss_mib": 1828.93,
+          "sampled_process_tree_peak_rss_mib": 2698.81,
+          "binary_bytes": 19029136,
+          "binary_mib": 18.15,
+          "llvm_bytes": 93870506,
+          "llvm_mib": 89.52,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 396969425,
+          "cold_dir_mib": 378.58,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 40831742080,
+            "observed_allocated_gib": 38.028,
+            "collection_count": 172,
+            "complete_collection_seconds": 49.7196,
+            "world_stopped_seconds": 48.4654,
+            "peak_heap_mib": 1676.28,
             "stream_count": 11,
             "compiler_stream_count": 10,
             "manager_stream_count": 1
