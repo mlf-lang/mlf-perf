@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-08T00:57:50.948313+00:00",
-  "count": 25,
+  "updated_at": "2026-12-08T02:58:45.850554+00:00",
+  "count": 26,
   "skipped_count": 0,
   "entries": [
     {
@@ -2215,6 +2215,96 @@
             "complete_collection_seconds": 78.5846,
             "world_stopped_seconds": 76.278,
             "peak_heap_mib": 2184.12,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "8665ccbdc85ce542e716ef2a4a534647ad736b09",
+      "commit_short": "8665ccb",
+      "commit_date": "2026-12-08T01:30:21Z",
+      "commit_message": "ci: run main/manual ci.yml macOS jobs on macos-15 while keeping Nightly/Release on macos-26",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-08T02:38:46.308737+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "47971218568",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/47971218568",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 168.9192,
+          "ghc_s": 164.2146,
+          "ratio": 1.0286,
+          "emlf_cpu_s": 168.6364,
+          "ghc_cpu_s": 164.1162,
+          "emlf_frontend_s": 126.6166,
+          "emlf_llvm_obj_s": 42.0829,
+          "emlf_link_s": 0.2197
+        },
+        "peak_rss": {
+          "emlf_bytes": 1073930240,
+          "emlf_mib": 1024.18,
+          "emlf_frontend_bytes": 1073930240,
+          "emlf_frontend_mib": 1024.18,
+          "ghc_bytes": 1045868544,
+          "ghc_mib": 997.42
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15183832,
+          "emlf_binary_mib": 14.48,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 79504088,
+          "program_ll_mib": 75.82,
+          "program_o_bytes": 18750704,
+          "program_o_mib": 17.88,
+          "producer_emlf_bytes": 32097224,
+          "producer_emlf_mib": 30.61,
+          "emlf_cold_dir_bytes": 284033089,
+          "emlf_cold_dir_mib": 270.88
+        },
+        "rts_allocated": {
+          "emlf_bytes": 199486265272,
+          "emlf_gib": 185.786,
+          "ghc_bytes": 192458857200,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 394.54,
+          "ghc_max_live_mib": 314.36
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 576.3342,
+          "cpu_s": 576.0865,
+          "user_s": 557.135,
+          "system_s": 18.9515,
+          "ratio_over_ghc_wall": 3.5096,
+          "ratio_over_hosted_wall": 3.4119,
+          "setup_wall_s": 275.2034,
+          "peak_rss_bytes": 2627321856,
+          "peak_rss_mib": 2505.61,
+          "sampled_process_tree_peak_rss_mib": 3361.64,
+          "binary_bytes": 18513328,
+          "binary_mib": 17.66,
+          "llvm_bytes": 94546624,
+          "llvm_mib": 90.17,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 399209923,
+          "cold_dir_mib": 380.72,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 50918147040,
+            "observed_allocated_gib": 47.421,
+            "collection_count": 216,
+            "complete_collection_seconds": 73.6802,
+            "world_stopped_seconds": 70.9714,
+            "peak_heap_mib": 2200.12,
             "stream_count": 11,
             "compiler_stream_count": 10,
             "manager_stream_count": 1
