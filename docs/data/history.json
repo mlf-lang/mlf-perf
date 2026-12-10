@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-09T15:43:34.377701+00:00",
-  "count": 51,
+  "updated_at": "2026-12-10T06:15:59.729447+00:00",
+  "count": 52,
   "skipped_count": 0,
   "entries": [
     {
@@ -4195,6 +4195,96 @@
             "complete_collection_seconds": 33.8257,
             "world_stopped_seconds": 32.9695,
             "peak_heap_mib": 1650.68,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "1c0445f2d16286c96e5bbdf4d04b08c91c4e302d",
+      "commit_short": "1c0445f",
+      "commit_date": "2026-12-08T18:18:54Z",
+      "commit_message": "crates/xmlf: eliminate O(D^2) prettyDeclaration in mergeDeclaration and O(N^2) prettyString",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-10T06:03:08.888618+00:00",
+      "trigger": "schedule",
+      "run_id": "48483359999",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/48483359999",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 121.3544,
+          "ghc_s": 123.1781,
+          "ratio": 0.9852,
+          "emlf_cpu_s": 121.122,
+          "ghc_cpu_s": 123.0556,
+          "emlf_frontend_s": 83.712,
+          "emlf_llvm_obj_s": 37.4303,
+          "emlf_link_s": 0.2121
+        },
+        "peak_rss": {
+          "emlf_bytes": 1056219136,
+          "emlf_mib": 1007.29,
+          "emlf_frontend_bytes": 1056219136,
+          "emlf_frontend_mib": 1007.29,
+          "ghc_bytes": 1045995520,
+          "ghc_mib": 997.54
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 14776264,
+          "emlf_binary_mib": 14.09,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 74404591,
+          "program_ll_mib": 70.96,
+          "program_o_bytes": 17378840,
+          "program_o_mib": 16.57,
+          "producer_emlf_bytes": 33264448,
+          "producer_emlf_mib": 31.72,
+          "emlf_cold_dir_bytes": 277154159,
+          "emlf_cold_dir_mib": 264.31
+        },
+        "rts_allocated": {
+          "emlf_bytes": 184678566096,
+          "emlf_gib": 171.995,
+          "ghc_bytes": 192457705400,
+          "ghc_gib": 179.24,
+          "emlf_max_live_mib": 387.0,
+          "ghc_max_live_mib": 314.18
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 309.7444,
+          "cpu_s": 309.6041,
+          "user_s": 293.2712,
+          "system_s": 16.333,
+          "ratio_over_ghc_wall": 2.5146,
+          "ratio_over_hosted_wall": 2.5524,
+          "setup_wall_s": 205.13,
+          "peak_rss_bytes": 1905135616,
+          "peak_rss_mib": 1816.88,
+          "sampled_process_tree_peak_rss_mib": 2687.87,
+          "binary_bytes": 19012856,
+          "binary_mib": 18.13,
+          "llvm_bytes": 93836570,
+          "llvm_mib": 89.49,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 396918423,
+          "cold_dir_mib": 378.53,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 33250974640,
+            "observed_allocated_gib": 30.967,
+            "collection_count": 141,
+            "complete_collection_seconds": 29.4228,
+            "world_stopped_seconds": 28.7986,
+            "peak_heap_mib": 1592.42,
             "stream_count": 11,
             "compiler_stream_count": 10,
             "manager_stream_count": 1
