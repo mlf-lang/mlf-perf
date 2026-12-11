@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-11T12:37:44.273856+00:00",
-  "count": 54,
+  "updated_at": "2026-12-11T19:47:11.780877+00:00",
+  "count": 55,
   "skipped_count": 0,
   "entries": [
     {
@@ -4735,6 +4735,96 @@
             "complete_collection_seconds": 27.0248,
             "world_stopped_seconds": 26.4187,
             "peak_heap_mib": 1652.3,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "dc6838522ade2216a34b5ddf3cf03146d3ac89fa",
+      "commit_short": "dc68385",
+      "commit_date": "2026-12-11T18:44:34Z",
+      "commit_message": "fix(tests): derive aggregateCore case inventory from core-registry-contract.json",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-11T19:31:44.169307+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "48857705204",
+      "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/48857705204",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 159.1567,
+          "ghc_s": 153.9392,
+          "ratio": 1.0339,
+          "emlf_cpu_s": 158.8914,
+          "ghc_cpu_s": 152.6935,
+          "emlf_frontend_s": 119.9116,
+          "emlf_llvm_obj_s": 39.0273,
+          "emlf_link_s": 0.2179
+        },
+        "peak_rss": {
+          "emlf_bytes": 1027125248,
+          "emlf_mib": 979.54,
+          "emlf_frontend_bytes": 927285248,
+          "emlf_frontend_mib": 884.33,
+          "ghc_bytes": 1070043136,
+          "ghc_mib": 1020.47
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 14211016,
+          "emlf_binary_mib": 13.55,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 71812706,
+          "program_ll_mib": 68.49,
+          "program_o_bytes": 16782096,
+          "program_o_mib": 16.0,
+          "producer_emlf_bytes": 33367432,
+          "producer_emlf_mib": 31.82,
+          "emlf_cold_dir_bytes": 273400283,
+          "emlf_cold_dir_mib": 260.73
+        },
+        "rts_allocated": {
+          "emlf_bytes": 186945982240,
+          "emlf_gib": 174.107,
+          "ghc_bytes": 192458075192,
+          "ghc_gib": 179.241,
+          "emlf_max_live_mib": 313.94,
+          "ghc_max_live_mib": 316.79
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 333.0509,
+          "cpu_s": 332.6892,
+          "user_s": 302.182,
+          "system_s": 30.5072,
+          "ratio_over_ghc_wall": 2.1635,
+          "ratio_over_hosted_wall": 2.0926,
+          "setup_wall_s": 266.1677,
+          "peak_rss_bytes": 1953255424,
+          "peak_rss_mib": 1862.77,
+          "sampled_process_tree_peak_rss_mib": 2696.34,
+          "binary_bytes": 18839560,
+          "binary_mib": 17.97,
+          "llvm_bytes": 92979588,
+          "llvm_mib": 88.67,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 395329293,
+          "cold_dir_mib": 377.02,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 32973621808,
+            "observed_allocated_gib": 30.709,
+            "collection_count": 140,
+            "complete_collection_seconds": 38.9973,
+            "world_stopped_seconds": 38.0598,
+            "peak_heap_mib": 1684.52,
             "stream_count": 11,
             "compiler_stream_count": 10,
             "manager_stream_count": 1
