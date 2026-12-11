@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Collect frozen-build benchmark metrics from mlf-lang/mlf report.json and build artifacts.
 
-Supports A (ghc -O2), B (Hosted MLF), and optional C (Native MLF), deduplicates records
+Supports legacy A/B/C and four-lane MLF trend reports, deduplicates records
 by commit_sha in data/history.jsonl, manages data/backfill-skipped.json, and regenerates
 docs/data/history.json for the GitHub Pages dashboard.
 """
@@ -10,12 +10,27 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
+import re
 from pathlib import Path
 import subprocess
 from typing import Any
 
 MIB = 1024 * 1024
 GIB = 1024 * 1024 * 1024
+CONFIG = Path(__file__).resolve().parents[1] / "harness/tools/performance/frozen-build/config.json"
+ENDPOINTS = {
+    "hosted_fused": "crate-plan-v1",
+    "hosted_split": "production-split-hosted-v1",
+    "native_fused": "crate-plan-native-v1",
+    "native_split": "production-split-native-v1",
+}
+PAIRS = {
+    "hosted_split_over_fused": ("hosted_split", "hosted_fused"),
+    "native_split_over_fused": ("native_split", "native_fused"),
+    "fused_native_over_hosted": ("native_fused", "hosted_fused"),
+    "split_native_over_hosted": ("native_split", "hosted_split"),
+}
 
 
 def bytes_to_mib(value: int | None) -> float | None:
@@ -100,7 +115,7 @@ def build_native_metrics(
     ratio_over_hosted = round(native_wall_s / hosted_wall_s, 4) if hosted_wall_s > 0 else None
 
     native_bin_bytes = emlf_art.get("bytes")
-    native_cold_dir_bytes = None
+    native_cold_dir_bytes = cold_native.get("cold_dir_bytes")
     if benchmark_dir is not None and benchmark_dir.is_dir():
         cold_c_dir = benchmark_dir / "cold-c-head-native-mlf"
         if native_bin_bytes is None:
@@ -154,6 +169,78 @@ def build_native_metrics(
     }
 
 
+def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
+    """Keep one matched round intact. Never source missing legs from other runs."""
+    matrix = report["matrix"]
+    if (matrix.get("schema") != "frozen-matrix-v1" or matrix.get("repeats") != 1
+            or len(matrix["rounds"]) != 1):
+        raise ValueError("Expected one frozen-matrix-v1 trend round")
+    cohort = matrix["rounds"][0]
+    ghc, head = cohort["ghc"], cohort["head"]
+    if ("base" in cohort or ghc != report["cold_build_a_ghc"]
+            or head.get("hosted_fused") != report["cold_build_head_hosted_mlf"]
+            or head.get("native_split") != report["cold_build_head_native_mlf"]):
+        raise ValueError("Matrix cohort disagrees with trend report")
+    cpu = report["host"]["cpu_pinned"]
+    if (cpu is None or ghc.get("cpu_pinned") != cpu or ghc.get("jobs") != 1
+            or not math.isfinite(ghc["wall_seconds"]) or ghc["wall_seconds"] <= 0):
+        raise ValueError("Invalid matrix GHC reference")
+
+    lanes = {}
+    producers = {}
+    times = {}
+    runtime = head["hosted_fused"].get("runtime_sha256")
+    for key, endpoint in ENDPOINTS.items():
+        run = head.get(key, {"status": "missing", "endpoint": endpoint})
+        status = run["status"]
+        if run.get("endpoint") != endpoint:
+            raise ValueError(f"Unexpected endpoint for {key}")
+        lane = lanes[key] = {"status": status, "endpoint": endpoint}
+        if status != "passed":
+            if key in ("hosted_fused", "native_split") or status not in (
+                "failed", "timeout", "unsupported", "missing"
+            ):
+                raise ValueError(f"Unexpected status for {key}: {status}")
+            lane["error"] = str(run.get("error") or "")[:300]
+            continue
+        if (run.get("passed") is not True or run.get("jobs") != 1
+                or run.get("cpu_pinned") != cpu or run.get("commit_sha") != report["head_sha"]
+                or run.get("reused_groups") != 0 or run.get("runtime_sha256") != runtime
+                or not math.isfinite(run["wall_seconds"])
+                or run["wall_seconds"] <= 0):
+            raise ValueError(f"Unmatched or invalid matrix lane: {key}")
+        producer = key.split("_")[0]
+        digest = run["producer_sha256"]
+        if (not re.fullmatch("[a-f0-9]{64}", digest)
+                or producers.setdefault(producer, digest) != digest):
+            raise ValueError(f"Producer mismatch for {key}")
+        wall = times[key] = run["wall_seconds"]
+        lane.update(
+            producer_sha256=digest,
+            wall_s=safe_round(wall),
+            ratio_over_ghc_wall=round(wall / ghc["wall_seconds"], 6),
+            cpu_s=safe_round(run["cpu_seconds"]),
+            peak_rss_mib=bytes_to_mib(run["peak_rss_bytes"]),
+            sampled_process_tree_peak_rss_mib=bytes_to_mib(run["sampled_process_tree_peak_rss_bytes"]),
+            stages=[{"name": s["name"], "wall_s": safe_round(s["wall_seconds"])}
+                    for s in run["stages"]],
+        )
+    if producers["native"] == producers["hosted"]:
+        raise ValueError("Native and hosted producers must be distinct")
+    return {
+        "order": cohort["order"],
+        "cpu_pinned": cpu,
+        "runtime_sha256": runtime,
+        "ghc_sampled_process_tree_peak_rss_mib": bytes_to_mib(ghc.get("sampled_process_tree_peak_rss_bytes")),
+        "workload_tree_sha256": report["frozen_source"]["workload_tree_sha256"],
+        "lanes": lanes,
+        "ratios": {
+            key: round(times[a] / times[b], 6) if a in times and b in times else None
+            for key, (a, b) in PAIRS.items()
+        },
+    }
+
+
 def build_entry(
     report: dict[str, Any],
     *,
@@ -170,7 +257,7 @@ def build_entry(
 ) -> dict[str, Any]:
     if report.get("schema") != "frozen-build-report-v1":
         raise ValueError(f"Unsupported report schema: {report.get('schema')!r}")
-    if not report.get("complete"):
+    if report.get("complete") is not True:
         raise ValueError(f"Benchmark report is incomplete: error={report.get('error')!r}")
 
     head_sha = str(report["head_sha"])
@@ -181,6 +268,15 @@ def build_entry(
     head_prod = report.get("head_producer") or {}
     evaluation = report.get("evaluation") or {}
 
+    # The checked-in fallback harness pins the historical dashboard workload.
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    if (report.get("mode") != "trend" or report.get("base_sha") or report.get("error")
+            or evaluation.get("passed") is not True
+            or head_prod.get("ghc_version") != config["environment"]["ghc_version"]
+            or any(frozen_src.get(k) != v for k, v in config["frozen_source"].items())):
+        raise ValueError("Expected a passing trend for the pinned Frozen MLF workload")
+
+    matrix = build_matrix_metrics(report) if "matrix" in report else None
     if mlf_repo is not None:
         commit_date = commit_date or git_show_field(mlf_repo, head_sha, "%cI")
         commit_message = commit_message or git_show_field(mlf_repo, head_sha, "%s")
@@ -193,8 +289,8 @@ def build_entry(
     ghc_binary_bytes = (ghc_artifacts.get("emlf") or {}).get("bytes")
     emlf_program_ll_bytes = (head_artifacts.get("program_ll") or {}).get("bytes")
 
-    emlf_program_o_bytes = None
-    emlf_cold_dir_bytes = None
+    emlf_program_o_bytes = (head_artifacts.get("program_o") or {}).get("bytes")
+    emlf_cold_dir_bytes = cold_head.get("cold_dir_bytes")
     if benchmark_dir is not None and benchmark_dir.is_dir():
         cold_head_dir = benchmark_dir / "cold-b-head-hosted-mlf"
         cold_a_dir = benchmark_dir / "cold-a-ghc"
@@ -208,7 +304,7 @@ def build_entry(
         emlf_cold_dir_bytes = dir_total_bytes_or_none(cold_head_dir)
 
     producer_emlf_binary_bytes = (
-        file_size_or_none(producer_dir / "bin" / "emlf") if producer_dir is not None else None
+        file_size_or_none(producer_dir / "bin" / "emlf") if producer_dir is not None else head_prod.get("emlf_bytes")
     )
 
     emlf_wall_s = round(float(cold_head["wall_seconds"]), 4)
@@ -308,6 +404,10 @@ def build_entry(
             "native": native_metrics,
         },
     }
+    if matrix:
+        entry["metrics"]["matrix"] = matrix
+        entry["metrics"]["wall_time"]["ratio"] = matrix["lanes"]["hosted_fused"]["ratio_over_ghc_wall"]
+        entry["metrics"]["native"]["ratio_over_ghc_wall"] = matrix["lanes"]["native_split"]["ratio_over_ghc_wall"]
     if native_backfill_error:
         entry["native_backfill_error"] = native_backfill_error
     return entry
@@ -387,7 +487,9 @@ def record_skip(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report", type=Path, default=None, help="Path to benchmark report.json")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--dispatch-event", type=Path, help="GitHub event containing a compact main trend")
+    source.add_argument("--report", type=Path, default=None, help="Path to benchmark report.json")
     parser.add_argument("--benchmark-dir", type=Path, default=None, help="Path to .mlf-build/frozen-build-benchmark")
     parser.add_argument("--producer-dir", type=Path, default=None, help="Path to .mlf-build/shared-ghc")
     parser.add_argument("--mlf-repo", type=Path, default=None, help="Path to mlf-lang/mlf git checkout")
@@ -407,10 +509,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.record_skip:
         return record_skip(args)
 
-    if args.report is None:
-        raise ValueError("--report is required unless --record-skip is set")
-
-    report = json.loads(args.report.read_text(encoding="utf-8"))
+    if args.dispatch_event:
+        payload = json.loads(args.dispatch_event.read_text(encoding="utf-8"))["client_payload"]
+        report = payload["report"]
+        sha, args.run_id = payload["sha"], str(payload["run_id"])
+        if (not re.fullmatch("[a-f0-9]{40}", sha) or report.get("head_sha") != sha
+                or not re.fullmatch("[0-9]+", args.run_id) or "matrix" not in report):
+            raise ValueError("Invalid main dispatch provenance")
+        if args.mlf_repo is not None:
+            subprocess.run(["git", "-C", str(args.mlf_repo), "merge-base", "--is-ancestor", sha, "HEAD"],
+                           check=True)
+        args.run_url = f"https://github.com/mlf-lang/mlf/actions/runs/{args.run_id}"
+    elif args.report:
+        report = json.loads(args.report.read_text(encoding="utf-8"))
+    else:
+        raise ValueError("Provide --dispatch-event, --report or --record-skip")
     new_entry = build_entry(
         report,
         benchmark_dir=args.benchmark_dir,
@@ -430,6 +543,14 @@ def main(argv: list[str] | None = None) -> int:
 
     existing = load_jsonl(jsonl_path)
     by_sha: dict[str, dict[str, Any]] = {str(item["commit_sha"]): item for item in existing}
+    # A manual hosted-only rerun must not erase a more complete cohort.
+    previous = by_sha.get(new_entry["commit_sha"])
+    if previous:
+        old, new = previous["metrics"], new_entry["metrics"]
+        if ((old.get("matrix") and not new.get("matrix"))
+                or (old.get("native") and not new.get("native"))):
+            print("Keeping existing benchmark with more complete route coverage")
+            return 0
     by_sha[new_entry["commit_sha"]] = new_entry
     merged = sorted(by_sha.values(), key=sort_key)
 

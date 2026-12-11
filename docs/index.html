@@ -220,6 +220,7 @@
     }
 
     .chart-card {
+      min-width: 0;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -365,7 +366,7 @@
       <div class="title-block">
         <h1>MLF Frozen Build Performance</h1>
         <p class="subtitle">
-          持续追踪 <code>mlf build frozen mlf</code> 冷构建性能趋势（<code>ghc -O2</code> · <code>Hosted emlf</code> · <code>Native MLF</code> · <code>ubuntu-24.04</code>）
+          <code>ubuntu-24.04</code> 单核冷构建，计时含最终链接。每次提交展示一轮趋势数据，点击图例可切换曲线。
         </p>
       </div>
       <div class="header-meta">
@@ -396,23 +397,39 @@
       <section class="charts-grid">
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">1. Hosted 冷构建耗时 Wall Time</h3>
-            <span class="chart-unit">左轴：秒 (s) · 右轴：Hosted / ghc (x)</span>
+            <h3 class="chart-title">1. 冷构建耗时</h3>
+            <span class="chart-unit">秒 · 含 GHC 参考线</span>
           </div>
-          <div class="chart-wrap"><canvas id="chart-wall-hosted"></canvas></div>
+          <div class="chart-wrap"><canvas id="chart-wall"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">2. Native MLF 冷构建耗时 (Split)</h3>
-            <span class="chart-unit">左轴：秒 (s) · 右轴：Native / ghc (x)</span>
+            <h3 class="chart-title">2. MLF / GHC 耗时比</h3>
+            <span class="chart-unit">低于 1× 表示快于 GHC</span>
           </div>
-          <div class="chart-wrap"><canvas id="chart-wall-native"></canvas></div>
+          <div class="chart-wrap"><canvas id="chart-ratio"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">3. 峰值内存 Peak RSS</h3>
+            <h3 class="chart-title">3. 同轮耗时比</h3>
+            <span class="chart-unit">按编译器或构建路径配对</span>
+          </div>
+          <div class="chart-wrap"><canvas id="chart-pairs"></canvas></div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3 class="chart-title">4. CPU 时间</h3>
+            <span class="chart-unit">秒 · 用户态与内核态之和</span>
+          </div>
+          <div class="chart-wrap"><canvas id="chart-cpu"></canvas></div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3 class="chart-title">5. 峰值内存 Peak RSS</h3>
             <span class="chart-unit">MiB（wait4 ru_maxrss，越低越好）</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-rss"></canvas></div>
@@ -420,7 +437,7 @@
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">4. 产物 / 二进制体积</h3>
+            <h3 class="chart-title">6. 产物 / 二进制体积</h3>
             <span class="chart-unit">MiB（report.json + 产物目录实测）</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-size"></canvas></div>
@@ -428,15 +445,15 @@
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">5. GHC RTS 确定性分配量</h3>
-            <span class="chart-unit">GiB（Hosted emlf vs ghc -O2）</span>
+            <h3 class="chart-title">7. GHC RTS 确定性分配量</h3>
+            <span class="chart-unit">GiB（Hosted fused 与 GHC -O2）</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-rts"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">6. Native BDWGC 分配下界 &amp; GC 耗时</h3>
+            <h3 class="chart-title">8. Native split BDWGC 分配与耗时</h3>
             <span class="chart-unit">左轴：≥GiB (collection 边界) · 右轴：秒 (s)</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-bdwgc"></canvas></div>
@@ -446,6 +463,7 @@
       <section class="table-card">
         <div class="table-header">
           <h2>最近运行记录</h2>
+          <span class="chart-unit">B 为 Hosted fused，C 为 Native split。括号内为相对 GHC 耗时比。</span>
           <span class="chart-unit" id="table-count"></span>
         </div>
         <div class="table-scroll">
@@ -456,10 +474,13 @@
                 <th>提交信息</th>
                 <th>时间 (UTC)</th>
                 <th>触发</th>
-                <th>Hosted Wall (emlf / ghc / 比值)</th>
-                <th>Native Wall (C / vs ghc)</th>
-                <th>Peak RSS (Hosted / Native / ghc)</th>
-                <th>二进制 (Hosted / Native / ghc)</th>
+                <th>GHC -O2</th>
+                <th>Hosted fused</th>
+                <th>Hosted split</th>
+                <th>Native fused</th>
+                <th>Native split</th>
+                <th>Peak RSS (B / C / GHC)</th>
+                <th>二进制 (B / C / GHC)</th>
                 <th>分配 (RTS / BDWGC≥)</th>
                 <th>日志</th>
               </tr>
@@ -482,10 +503,10 @@
       emlf: '#60a5fa',
       emlfFill: 'rgba(96, 165, 250, 0.14)',
       native: '#22d3ee',
+      hostedSplit: '#34d399',
+      nativeFused: '#f472b6',
       nativeFill: 'rgba(34, 211, 238, 0.13)',
       ghc: '#fbbf24',
-      ratio: '#f472b6',
-      frontend: '#34d399',
       ll: '#a78bfa',
       nativeLl: '#c084fc',
       gcComplete: '#fb923c',
@@ -539,61 +560,52 @@
       return `<span class="${cls}">${escapeHtml(t)}</span>`;
     }
 
+    const SERIES = [
+      ['ghc', 'GHC -O2', COLORS.ghc],
+      ['hosted_fused', 'Hosted fused', COLORS.emlf],
+      ['hosted_split', 'Hosted split', COLORS.hostedSplit],
+      ['native_fused', 'Native fused', COLORS.nativeFused],
+      ['native_split', 'Native split', COLORS.native],
+    ];
+
+    function lane(entry, key) {
+      const m = entry.metrics;
+      if (key === 'ghc') return {
+        wall_s: m.wall_time.ghc_s, cpu_s: m.wall_time.ghc_cpu_s,
+        peak_rss_mib: m.peak_rss.ghc_mib,
+        sampled_process_tree_peak_rss_mib: m.matrix?.ghc_sampled_process_tree_peak_rss_mib,
+      };
+      // Before the matrix only B and C existed. Leave the other two lines blank.
+      if (m.matrix) return m.matrix.lanes[key];
+      if (key === 'hosted_fused') return {
+        wall_s: m.wall_time.emlf_s, cpu_s: m.wall_time.emlf_cpu_s,
+        ratio_over_ghc_wall: m.wall_time.ratio, peak_rss_mib: m.peak_rss.emlf_mib,
+      };
+      if (key === 'native_split' && m.native) return m.native;
+      if (key === 'native_split' && entry.native_backfill_error) {
+        return { status: 'failed', error: entry.native_backfill_error };
+      }
+      return { status: 'missing' };
+    }
+
+    function statusText(status) {
+      return { missing: '未测', failed: '失败', timeout: '超时', unsupported: '不支持' }[status] || '未测';
+    }
+
     function renderKPIs(entries) {
       const latest = entries[entries.length - 1];
-      const prev = entries.length >= 2 ? entries[entries.length - 2] : null;
-      const m = latest.metrics;
-      const pm = prev ? prev.metrics : null;
-
-      const nativeEntries = entries.filter(e => e.metrics?.native != null);
-      const latestNatEntry = nativeEntries.length ? nativeEntries[nativeEntries.length - 1] : null;
-      const prevNatEntry = nativeEntries.length >= 2 ? nativeEntries[nativeEntries.length - 2] : null;
-      const ln = latestNatEntry?.metrics?.native || null;
-      const pn = prevNatEntry?.metrics?.native || null;
-
-      const cards = [
-        {
-          label: 'Hosted 耗时 (emlf Wall)',
-          value: fmtNum(m.wall_time.emlf_s, 2, ' s'),
-          delta: pctChange(m.wall_time.emlf_s, pm?.wall_time?.emlf_s),
-          emptyLabel: '首次记录',
-          sub: `ghc -O2: ${fmtNum(m.wall_time.ghc_s, 2, ' s')} · 比值 ${fmtNum(m.wall_time.ratio, 3, 'x')}`,
-        },
-        {
-          label: `Native 耗时${latestNatEntry && latestNatEntry !== latest ? ` (${latestNatEntry.commit_short})` : ''}`,
-          value: ln ? fmtNum(ln.wall_s, 2, ' s') : '待首跑',
-          delta: ln ? pctChange(ln.wall_s, pn?.wall_s) : null,
-          emptyLabel: ln ? '首次 Native' : '等待数据',
-          sub: ln
-            ? `vs ghc: ${fmtNum(ln.ratio_over_ghc_wall, 2, 'x')} · vs Hosted: ${fmtNum(ln.ratio_over_hosted_wall, 2, 'x')}`
-            : '待 PR #154 合入后生成 Native C',
-        },
-        {
-          label: '峰值内存 (Peak RSS)',
-          value: ln ? fmtNum(ln.peak_rss_mib, 0, ' MiB') : fmtNum(m.peak_rss.emlf_mib, 0, ' MiB'),
-          delta: ln
-            ? pctChange(ln.peak_rss_mib, pn?.peak_rss_mib)
-            : pctChange(m.peak_rss.emlf_mib, pm?.peak_rss?.emlf_mib),
-          emptyLabel: '首次记录',
-          sub: `Hosted: ${fmtNum(m.peak_rss.emlf_mib, 0, ' MiB')} · ghc: ${fmtNum(m.peak_rss.ghc_mib, 0, ' MiB')}`,
-        },
-        {
-          label: '二进制体积 (Binary)',
-          value: ln?.binary_mib != null ? fmtNum(ln.binary_mib, 2, ' MiB') : fmtNum(m.artifact_size.emlf_binary_mib, 2, ' MiB'),
-          delta: ln?.binary_mib != null
-            ? pctChange(ln.binary_mib, pn?.binary_mib)
-            : pctChange(m.artifact_size.emlf_binary_mib, pm?.artifact_size?.emlf_binary_mib),
-          emptyLabel: '首次记录',
-          sub: `Hosted: ${fmtNum(m.artifact_size.emlf_binary_mib, 2, ' MiB')} · ghc: ${fmtNum(m.artifact_size.ghc_binary_mib, 2, ' MiB')}`,
-        },
-        {
-          label: '分配量 (RTS / BDWGC≥)',
-          value: fmtNum(m.rts_allocated.emlf_gib, 2, ' GiB'),
-          delta: pctChange(m.rts_allocated.emlf_bytes, pm?.rts_allocated?.emlf_bytes),
-          emptyLabel: '首次记录',
-          sub: `ghc RTS: ${fmtNum(m.rts_allocated.ghc_gib, 2, ' GiB')} · Native≥${fmtNum(ln?.gc?.observed_allocated_gib, 1, ' GiB')}`,
-        },
-      ];
+      const prev = entries[entries.length - 2];
+      const cards = SERIES.map(([key, label]) => {
+        const row = lane(latest, key);
+        const empty = row.wall_s == null;
+        return {
+          label,
+          value: empty ? statusText(row.status) : fmtNum(row.wall_s, 2, ' s'),
+          delta: pctChange(row.wall_s, prev && lane(prev, key).wall_s),
+          emptyLabel: empty ? '暂无数据' : '无上次对照',
+          sub: key === 'ghc' ? '同轮参考 · -j1' : `相对 GHC ${fmtNum(row.ratio_over_ghc_wall, 3, '×')}`,
+        };
+      });
 
       document.getElementById('kpi-grid').innerHTML = cards.map(c => `
         <div class="kpi-card">
@@ -611,7 +623,7 @@
       return {
         responsive: true,
         maintainAspectRatio: false,
-        spanGaps: true,
+        spanGaps: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: {
@@ -678,161 +690,54 @@
       const labels = entries.map(e => e.commit_short);
       const ptRadius = entries.length <= 25 ? 4 : 2.5;
 
-      // 1. Hosted Wall Time + Ratio
-      mountChart('chart-wall-hosted', {
-        type: 'line',
-        data: {
-          labels,
-          datasets: [
-            {
-              label: 'Hosted emlf Wall (s)',
-              data: entries.map(e => e.metrics.wall_time.emlf_s),
-              borderColor: COLORS.emlf,
-              backgroundColor: COLORS.emlfFill,
-              fill: true,
-              tension: 0.2,
-              pointRadius: ptRadius,
-              yAxisID: 'y',
-            },
-            {
-              label: 'ghc -O2 Wall (s)',
-              data: entries.map(e => e.metrics.wall_time.ghc_s),
-              borderColor: COLORS.ghc,
-              fill: false,
-              tension: 0.2,
-              pointRadius: ptRadius,
-              yAxisID: 'y',
-            },
-            {
-              label: 'Hosted / ghc (x)',
-              data: entries.map(e => e.metrics.wall_time.ratio),
-              borderColor: COLORS.ratio,
-              borderDash: [5, 4],
-              fill: false,
-              tension: 0.2,
-              pointRadius: ptRadius,
-              yAxisID: 'yRatio',
-            },
-          ],
-        },
-        options: commonChartOptions(
-          entries,
-          (e) => {
-            const w = e.metrics.wall_time;
-            return [
-              `  source-to-llvm: ${fmtNum(w.emlf_frontend_s, 2, ' s')}`,
-              `  llvm-to-object: ${fmtNum(w.emlf_llvm_obj_s, 2, ' s')}`,
-              `  native-link:    ${fmtNum(w.emlf_link_s, 2, ' s')}`,
-            ];
-          },
-          {
-            y: { position: 'left', ticks: { color: COLORS.tick, callback: v => `${v}s` }, grid: { color: COLORS.grid } },
-            yRatio: { position: 'right', ticks: { color: COLORS.ratio, callback: v => `${Number(v).toFixed(2)}x` }, grid: { drawOnChartArea: false } },
-          }
-        ),
-      });
+      function plot(id, series, read, unit, tooltip = null) {
+        const datasets = series.map(([key, label, color]) => ({
+          label, borderColor: color, backgroundColor: color, pointRadius: ptRadius,
+          data: entries.map(e => read(e, key) ?? null),
+        }));
+        mountChart(id, {
+          type: 'line',
+          data: { labels, datasets },
+          options: commonChartOptions(entries, tooltip, {
+            y: { ticks: { color: COLORS.tick, callback: v => `${v}${unit}` }, grid: { color: COLORS.grid } },
+          }),
+        });
+      }
 
-      // 2. Native MLF Wall Time + Ratio
-      mountChart('chart-wall-native', {
-        type: 'line',
-        data: {
-          labels,
-          datasets: [
-            {
-              label: 'Native emlf Wall (s)',
-              data: entries.map(e => e.metrics.native?.wall_s ?? null),
-              borderColor: COLORS.native,
-              backgroundColor: COLORS.nativeFill,
-              fill: true,
-              tension: 0.2,
-              pointRadius: ptRadius,
-              yAxisID: 'y',
-            },
-            {
-              label: 'Native / ghc (x)',
-              data: entries.map(e => e.metrics.native?.ratio_over_ghc_wall ?? null),
-              borderColor: COLORS.ratio,
-              borderDash: [5, 4],
-              fill: false,
-              tension: 0.2,
-              pointRadius: ptRadius,
-              yAxisID: 'yRatio',
-            },
-          ],
-        },
-        options: commonChartOptions(
-          entries,
-          (e) => {
-            const n = e.metrics.native;
-            if (!n) return [e.native_backfill_error ? `  Native: ${e.native_backfill_error}` : '  Native: 无此项数据'];
-            return [
-              `  Native CPU:     ${fmtNum(n.cpu_s, 2, ' s')}`,
-              `  Native Setup:   ${fmtNum(n.setup_wall_s, 2, ' s')}`,
-              `  Native/Hosted:  ${fmtNum(n.ratio_over_hosted_wall, 3, 'x')}`,
-            ];
-          },
-          {
-            y: { position: 'left', ticks: { color: COLORS.tick, callback: v => `${v}s` }, grid: { color: COLORS.grid } },
-            yRatio: { position: 'right', ticks: { color: COLORS.ratio, callback: v => `${Number(v).toFixed(2)}x` }, grid: { drawOnChartArea: false } },
-          }
-        ),
+      plot('chart-wall', SERIES, (e, key) => lane(e, key).wall_s, 's', e => {
+        const w = e.metrics.wall_time;
+        const lines = [
+          `Hosted fused 生成 IR / 编译 / 链接 (s) ${[w.emlf_frontend_s, w.emlf_llvm_obj_s, w.emlf_link_s].map(v => fmtNum(v)).join(' / ')}`,
+          `Native 准备耗时（不计入） ${fmtNum(e.metrics.native?.setup_wall_s, 2, ' s')}`,
+        ];
+        for (const [key, label] of SERIES) {
+          const row = lane(e, key);
+          if (row.wall_s == null) lines.push(`${label} · ${statusText(row.status)}`);
+        }
+        return lines;
       });
+      plot('chart-ratio', SERIES.slice(1), (e, key) => lane(e, key).ratio_over_ghc_wall, '×');
+      plot('chart-pairs', [
+        ['hosted_split_over_fused', 'Hosted · split / fused', COLORS.emlf],
+        ['native_split_over_fused', 'Native · split / fused', COLORS.native],
+        ['fused_native_over_hosted', 'Fused · native / hosted', COLORS.nativeFused],
+        ['split_native_over_hosted', 'Split · native / hosted', COLORS.hostedSplit],
+      ], (e, key) => e.metrics.matrix?.ratios[key], '×');
+      plot('chart-cpu', SERIES, (e, key) => lane(e, key).cpu_s, 's');
+      plot('chart-rss', SERIES, (e, key) => lane(e, key).peak_rss_mib, ' MiB', e => [
+        `Hosted fused 前端峰值 ${fmtNum(e.metrics.peak_rss.emlf_frontend_mib, 1, ' MiB')}`,
+        ...SERIES.map(([key, label]) =>
+          `${label} 进程树采样峰值 ${fmtNum(lane(e, key).sampled_process_tree_peak_rss_mib, 1, ' MiB')}`),
+      ]);
 
-      // 3. Peak RSS
-      mountChart('chart-rss', {
-        type: 'line',
-        data: {
-          labels,
-          datasets: [
-            {
-              label: 'Native emlf RSS (MiB)',
-              data: entries.map(e => e.metrics.native?.peak_rss_mib ?? null),
-              borderColor: COLORS.native,
-              fill: false,
-              tension: 0.2,
-              pointRadius: ptRadius,
-            },
-            {
-              label: 'Hosted emlf RSS (MiB)',
-              data: entries.map(e => e.metrics.peak_rss.emlf_mib),
-              borderColor: COLORS.emlf,
-              backgroundColor: COLORS.emlfFill,
-              fill: true,
-              tension: 0.2,
-              pointRadius: ptRadius,
-            },
-            {
-              label: 'Hosted Frontend RSS (MiB)',
-              data: entries.map(e => e.metrics.peak_rss.emlf_frontend_mib),
-              borderColor: COLORS.frontend,
-              borderDash: [4, 4],
-              fill: false,
-              tension: 0.2,
-              pointRadius: ptRadius,
-            },
-            {
-              label: 'ghc -O2 RSS (MiB)',
-              data: entries.map(e => e.metrics.peak_rss.ghc_mib),
-              borderColor: COLORS.ghc,
-              fill: false,
-              tension: 0.2,
-              pointRadius: ptRadius,
-            },
-          ],
-        },
-        options: commonChartOptions(entries, null, {
-          y: { ticks: { color: COLORS.tick, callback: v => `${v} MiB` }, grid: { color: COLORS.grid } },
-        }),
-      });
-
-      // 4. Artifact / Binary Size
+      // 6. Artifact / Binary Size
       mountChart('chart-size', {
         type: 'line',
         data: {
           labels,
           datasets: [
             {
-              label: 'Native emlf Binary (MiB)',
+              label: 'Native split Binary (MiB)',
               data: entries.map(e => e.metrics.native?.binary_mib ?? null),
               borderColor: COLORS.native,
               fill: false,
@@ -840,7 +745,7 @@
               pointRadius: ptRadius,
             },
             {
-              label: 'Hosted emlf Binary (MiB)',
+              label: 'Hosted fused Binary (MiB)',
               data: entries.map(e => e.metrics.artifact_size.emlf_binary_mib),
               borderColor: COLORS.emlf,
               backgroundColor: COLORS.emlfFill,
@@ -857,7 +762,7 @@
               pointRadius: ptRadius,
             },
             {
-              label: 'Hosted program.ll (MiB)',
+              label: 'Hosted fused program.ll (MiB)',
               data: entries.map(e => e.metrics.artifact_size.program_ll_mib),
               borderColor: COLORS.ll,
               borderDash: [5, 4],
@@ -866,7 +771,7 @@
               pointRadius: ptRadius,
             },
             {
-              label: 'Native LLVM IR (MiB)',
+              label: 'Native split LLVM IR (MiB)',
               data: entries.map(e => e.metrics.native?.llvm_mib ?? null),
               borderColor: COLORS.nativeLl,
               borderDash: [2, 3],
@@ -893,14 +798,14 @@
         ),
       });
 
-      // 5. GHC RTS Allocated
+      // 7. GHC RTS Allocated
       mountChart('chart-rts', {
         type: 'line',
         data: {
           labels,
           datasets: [
             {
-              label: 'Hosted emlf RTS Allocated (GiB)',
+              label: 'Hosted fused RTS Allocated (GiB)',
               data: entries.map(e => e.metrics.rts_allocated.emlf_gib),
               borderColor: COLORS.emlf,
               backgroundColor: COLORS.emlfFill,
@@ -934,7 +839,7 @@
         ),
       });
 
-      // 6. Native BDWGC Lower Bound & GC Time
+      // 8. Native BDWGC Lower Bound & GC Time
       mountChart('chart-bdwgc', {
         type: 'line',
         data: {
@@ -1000,9 +905,12 @@
         const runLink = e.run_url
           ? `<a href="${escapeHtml(e.run_url)}" target="_blank" rel="noopener">Actions ↗</a>`
           : '—';
-        const natWallCell = n
-          ? `${fmtNum(n.wall_s, 1, 's')} (<strong>${fmtNum(n.ratio_over_ghc_wall, 2, 'x')}</strong>)`
-          : '—';
+        const wallCells = SERIES.map(([key]) => {
+          const row = lane(e, key);
+          if (row.wall_s == null) return `<td title="${escapeHtml(row.error)}">${statusText(row.status)}</td>`;
+          const ratio = key === 'ghc' ? '' : ` (<strong>${fmtNum(row.ratio_over_ghc_wall, 3, '×')}</strong>)`;
+          return `<td title="${escapeHtml(row.endpoint)}">${fmtNum(row.wall_s, 1, 's')}${ratio}</td>`;
+        }).join('');
         const natRssCell = n ? `${fmtNum(n.peak_rss_mib, 0)}` : '—';
         const natBinCell = n?.binary_mib != null ? `${fmtNum(n.binary_mib, 2)}` : '—';
         const bdwgcCell = n?.gc?.observed_allocated_gib != null ? `≥${fmtNum(n.gc.observed_allocated_gib, 1)}G` : '—';
@@ -1012,8 +920,7 @@
             <td class="msg-cell" title="${escapeHtml(e.commit_message)}">${escapeHtml(e.commit_message || '—')}</td>
             <td>${escapeHtml(fmtDateShort(e.commit_date || e.timestamp_utc))}</td>
             <td>${triggerBadge(e.trigger)}</td>
-            <td>${fmtNum(m.wall_time.emlf_s, 1, 's')} / ${fmtNum(m.wall_time.ghc_s, 1, 's')} (<strong>${fmtNum(m.wall_time.ratio, 3, 'x')}</strong>)</td>
-            <td>${natWallCell}</td>
+            ${wallCells}
             <td>${fmtNum(m.peak_rss.emlf_mib, 0)} / ${natRssCell} / ${fmtNum(m.peak_rss.ghc_mib, 0)} MiB</td>
             <td>${fmtNum(m.artifact_size.emlf_binary_mib, 2)} / ${natBinCell} / ${fmtNum(m.artifact_size.ghc_binary_mib, 2)} MiB</td>
             <td>${fmtNum(m.rts_allocated.emlf_gib, 1)}G / ${bdwgcCell}</td>
@@ -1026,9 +933,9 @@
     function applyRange() {
       const all = STATE.allEntries;
       const slice = STATE.range === 'all' ? all : all.slice(-Number(STATE.range));
-      const nativeCount = all.filter(e => e.metrics?.native != null).length;
+      const completeCount = all.filter(e => SERIES.every(([key]) => lane(e, key).wall_s != null)).length;
       document.getElementById('range-summary').textContent =
-        `共 ${all.length} 次记录（含 Native ${nativeCount} 次）· 当前展示 ${slice.length} 次（最新: ${all[all.length - 1].commit_short}）`;
+        `共 ${all.length} 次记录（四条 MLF 路径齐全 ${completeCount} 次）· 当前展示 ${slice.length} 次（最新 ${all[all.length - 1].commit_short}）`;
       renderCharts(slice);
       renderTable(slice);
     }

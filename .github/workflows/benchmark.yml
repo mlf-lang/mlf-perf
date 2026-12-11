@@ -13,7 +13,7 @@ on:
         type: string
         default: 'main'
       include_native:
-        description: 'Also benchmark Cold Build C (Native MLF production split)'
+        description: 'Run all four MLF routes when available, or native split on older commits'
         type: boolean
         default: true
 
@@ -31,7 +31,9 @@ jobs:
   benchmark:
     name: Run frozen MLF cold-build benchmark
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
+    env:
+      HAS_REPORT: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.report != null }}
     outputs:
       deploy_pages: ${{ steps.publish.outputs.deploy_pages || 'false' }}
     steps:
@@ -51,6 +53,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Select target mlf commit
+        if: env.HAS_REPORT != 'true'
         id: target
         shell: bash
         env:
@@ -110,6 +113,12 @@ jobs:
           echo "resolved_sha=$resolved_sha" >> "$GITHUB_OUTPUT"
           echo "Resolved target: $TARGET_REF -> $resolved_sha (is_backfill=$IS_BACKFILL, try_native=$TRY_NATIVE)"
 
+          # An overlay for old commits must never qualify them as matrix-capable.
+          full_matrix=false
+          if [ "$TRY_NATIVE" = "true" ] && grep -q -- '--full-matrix' tools/performance/frozen-build/benchmark.py; then
+            full_matrix=true
+          fi
+
           if [ ! -f tools/performance/frozen-build/native.py ] || ! grep -q 'def project(' tools/performance/full-compiler/split_workload.py; then
             echo "Overlaying tools/performance harness from mlf main onto historical commit $resolved_sha"
             rm -rf tools/performance
@@ -140,7 +149,9 @@ jobs:
               --output .mlf-build/frozen-build-benchmark
               --step-summary "$GITHUB_STEP_SUMMARY"
             )
-            if [ "$with_native" = "true" ]; then
+            if [ "$full_matrix" = true ]; then
+              args+=(--full-matrix)
+            elif [ "$with_native" = "true" ]; then
               args+=(--include-native)
             fi
             python3 -B tools/performance/frozen-build/benchmark.py "${args[@]}"
@@ -152,7 +163,7 @@ jobs:
               echo "native_error=" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            if [ "$IS_BACKFILL" != "true" ]; then
+            if [ "$full_matrix" = true ] || [ "$IS_BACKFILL" != "true" ]; then
               exit 1
             fi
             echo "Native benchmark failed on backfill commit $resolved_sha; retrying without --include-native"
@@ -179,6 +190,14 @@ jobs:
             exit 1
           fi
 
+      - name: Retain benchmark receipts for local runs
+        if: always() && steps.target.outputs.should_run == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: frozen-build-report
+          include-hidden-files: true
+          path: .mlf-build/frozen-build-benchmark/report.json
+
       - name: Checkout mlf-perf repository for persistence
         if: steps.target.outputs.should_run == 'true'
         uses: actions/checkout@v4
@@ -190,7 +209,7 @@ jobs:
 
       - name: Record metrics or skip, push to main, and stage Pages
         id: publish
-        if: steps.target.outputs.should_run == 'true'
+        if: env.HAS_REPORT == 'true' || steps.target.outputs.should_run == 'true'
         shell: bash
         env:
           OUTCOME: ${{ steps.run.outputs.outcome }}
@@ -201,11 +220,19 @@ jobs:
           set -euo pipefail
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
+          if [ "$HAS_REPORT" = true ]; then
+            # Only read the dispatch as data. The collector verifies the SHA
+            # against main and links back to the original benchmark receipts.
+            OUTCOME=recorded
+            RESOLVED_SHA="$(jq -r '.client_payload.sha' "$GITHUB_EVENT_PATH")"
+            source_args=(--dispatch-event "$GITHUB_EVENT_PATH")
+          else
+            source_args=(--report .mlf-build/frozen-build-benchmark/report.json
+                         --benchmark-dir .mlf-build/frozen-build-benchmark
+                         --producer-dir .mlf-build/shared-ghc)
+          fi
           if [ "$OUTCOME" = "recorded" ]; then
-            python3 .mlf-perf-repo/scripts/collect_metrics.py \
-              --report .mlf-build/frozen-build-benchmark/report.json \
-              --benchmark-dir .mlf-build/frozen-build-benchmark \
-              --producer-dir .mlf-build/shared-ghc \
+            python3 .mlf-perf-repo/scripts/collect_metrics.py "${source_args[@]}" \
               --mlf-repo . \
               --perf-repo .mlf-perf-repo \
               --trigger "${{ github.event_name }}" \

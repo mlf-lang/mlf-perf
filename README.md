@@ -1,26 +1,53 @@
 # mlf-perf
 
-Continuous performance tracking for [`mlf-lang/mlf`](https://github.com/mlf-lang/mlf) `mlf build frozen mlf` cold-build benchmarks on `ubuntu-24.04`.
+The [dashboard](https://mlf-lang.github.io/mlf-perf/) tracks the time to compile and link
+[Frozen MLF](https://github.com/mlf-lang/mlf/issues/231) on one logical CPU on
+`ubuntu-24.04`. Each point is one trend run on the pinned `12661950` workload
+(108 modules, 10 crates) with a fresh target cache. Use the legend to toggle lines.
 
-- **Dashboard**: <https://mlf-lang.github.io/mlf-perf/>
-- **Source benchmark**: `mlf-lang/mlf` (`tools/performance/frozen-build/benchmark.py --mode trend --include-native`)
-- **History data**: [`data/history.jsonl`](data/history.jsonl) / [`docs/data/history.json`](docs/data/history.json)
+## Build routes
 
-## Tracked Lanes & Metrics
+| Producer | Direct fused plan | Production split with native linking |
+| --- | --- | --- |
+| Hosted MLF | `crate-plan-v1` (historical B) | `production-split-hosted-v1` |
+| Native MLF | `crate-plan-native-v1` | `production-split-native-v1` (historical C) |
 
-1. **Cold Build A (`ghc -O2`) vs Cold Build B (Hosted `emlf`)**:
-   - Cold-build wall time (`s`) and `Hosted / ghc` ratio (plus stage breakdown: `source-to-llvm`, `llvm-to-object`, `native-link`).
-   - Kernel `wait4` peak RSS (`MiB`).
-   - Compiled binary & intermediate artifact sizes (`emlf`, `ghc`, `program.ll`, `program.o`, producer `emlf`).
-   - Deterministic GHC RTS total allocated bytes (`GiB`).
-2. **Cold Build C (`Native MLF` via `--include-native`, production split)**:
-   - Cold-build wall time (`s`), CPU time, setup wall time, `Native / ghc` and `Native / Hosted` ratios.
-   - Kernel `wait4` peak RSS (`MiB`).
-   - Native `emlf` binary size & distinct crate LLVM IR size (`MiB`).
-   - BDWGC `GC_PRINT_STATS` observed allocations at collection boundaries (lower bound, `GiB`), complete GC time, and world-stopped time.
+GHC 9.14.1 `-O2 -j1` (historical A) provides the reference for each MLF/GHC wall
+ratio. Values below 1 mean MLF finished sooner. Producer preparation is excluded.
+The dashboard also compares split/fused for each producer and native/hosted for each
+route in the same round. The historical `metrics.native.ratio_over_hosted_wall`
+compares C with B and mixes routes. It stays in the data for existing readers and
+is excluded from the matched comparisons.
 
-## Triggers & Hourly Historical Backfill
+[JSON Lines](data/history.jsonl) and the [Pages data](docs/data/history.json) retain
+their existing fields for A/B/C, including binary sizes, hosted RTS allocation
+and native split BDWGC allocation lower bounds. New `metrics.matrix` entries
+add endpoint IDs, producer hashes, execution order, per-stage times, CPU,
+process and sampled process-tree peak RSS, wall times and ratios. Gaps stay
+empty when a route was unavailable. Follow the Actions link for the original
+run and its complete report. Repeated qualification runs and main-versus-candidate
+comparisons stay in the source benchmark artifacts.
 
-- **Scheduled (`37 * * * *`)**: Runs hourly. Prioritizes unrecorded `mlf` `main` HEAD; once `main` is recorded, walks `--first-parent` history back to `ac04460d` (`crate-build-v1`) to backfill missing commits or upgrade A+B-only entries with Native C (back to `5030b7bd`), recording unbuildable historical commits in [`data/backfill-skipped.json`](data/backfill-skipped.json).
-- **Repository Dispatch**: `event_type: mlf-main-push` with `client_payload.sha` from `mlf-lang/mlf`.
-- **Manual Dispatch**: `workflow_dispatch` with `mlf_ref` (branch, tag, SHA, or `"auto"` for next backfill target) and `include_native` toggle.
+## Collection
+
+- On a successful main push benchmark, `mlf-lang/mlf` dispatches `mlf-main-push`
+  with a compact report, SHA and source run ID. The workflow reads the event
+  file, verifies the SHA against the checked-out main history and records the
+  original run without rebuilding. Legacy SHA-only dispatches still run locally.
+- The hourly job at minute 37 UTC fills missing main commits and walks first-parent
+  history down to `ac04460d`. It uses `run --mode trend --full-matrix` on commits
+  that support it. Older commits keep their existing A/B and optional C coverage,
+  with C attempted back to `5030b7bd`. See [skipped commits](data/backfill-skipped.json).
+- Manual dispatch accepts `mlf_ref` or `auto`. Turn off `include_native` to run
+  A/B only. A smaller rerun cannot erase an existing matrix for the same SHA.
+  Matrix failures retain the report artifact and fail the job. Only legacy
+  backfills can retry with A/B alone.
+
+## Local checks
+
+Run these from the repository root. Both use fixtures and leave tracked data unchanged.
+
+```sh
+python3 -B -m unittest discover -s scripts -v
+node scripts/test_dashboard.js
+```
