@@ -453,7 +453,7 @@
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">8. Native split BDWGC 分配与耗时</h3>
+            <h3 class="chart-title">8. Native split GC 分配下界与耗时</h3>
             <span class="chart-unit">左轴：≥GiB (collection 边界) · 右轴：秒 (s)</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-bdwgc"></canvas></div>
@@ -481,7 +481,7 @@
                 <th>Native split</th>
                 <th>Peak RSS (B / C / GHC)</th>
                 <th>二进制 (B / C / GHC)</th>
-                <th>分配 (RTS / BDWGC≥)</th>
+                <th>分配 (RTS / Native GC≥)</th>
                 <th>日志</th>
               </tr>
             </thead>
@@ -839,14 +839,14 @@
         ),
       });
 
-      // 8. Native BDWGC Lower Bound & GC Time
+      // 8. Native GC Lower Bound & GC Time
       mountChart('chart-bdwgc', {
         type: 'line',
         data: {
           labels,
           datasets: [
             {
-              label: 'BDWGC Observed Alloc ≥ (GiB)',
+              label: 'Native GC Observed Alloc ≥ (GiB)',
               data: entries.map(e => e.metrics.native?.gc?.observed_allocated_gib ?? null),
               borderColor: COLORS.native,
               backgroundColor: COLORS.nativeFill,
@@ -880,7 +880,7 @@
           entries,
           (e) => {
             const gc = e.metrics.native?.gc;
-            if (!gc) return ['  Native BDWGC: 无数据'];
+            if (!gc) return ['  Native GC: 无数据'];
             return [
               `  collections: ${gc.collection_count ?? '—'} (streams=${gc.stream_count ?? '—'})`,
               `  peak heap:   ${fmtNum(gc.peak_heap_mib, 1, ' MiB')}`,

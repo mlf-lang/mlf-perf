@@ -21,7 +21,7 @@ is excluded from the matched comparisons.
 
 [JSON Lines](data/history.jsonl) and the [Pages data](docs/data/history.json) retain
 their existing fields for A/B/C, including binary sizes, hosted RTS allocation
-and native split BDWGC allocation lower bounds. New `metrics.matrix` entries
+and native split GC allocation lower bounds. New `metrics.matrix` entries
 add endpoint IDs, producer hashes, execution order, per-stage times, CPU,
 process and sampled process-tree peak RSS, wall times and ratios. Gaps stay
 empty when a route was unavailable. Follow the Actions link for the original

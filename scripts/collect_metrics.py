@@ -568,7 +568,7 @@ def main(argv: list[str] | None = None) -> int:
     nat_str = (
         f" | native wall={nat['wall_s']}s ({nat['ratio_over_ghc_wall']}x ghc) "
         f"rss={nat['peak_rss_mib']}MiB bin={nat['binary_mib']}MiB "
-        f"bdwgc>={nat['gc']['observed_allocated_gib']}GiB"
+        f"native_gc>={nat['gc']['observed_allocated_gib']}GiB"
         if nat
         else ""
     )
