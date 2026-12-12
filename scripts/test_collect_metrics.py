@@ -64,6 +64,39 @@ def metrics(report):
 
 
 class CollectTest(unittest.TestCase):
+    def test_history_orders_instants_without_rewriting_timestamps(self):
+        rows = [
+            dict(commit_sha="f", commit_date="2026-12-11T18:49:56Z", timestamp_utc="2026-12-11T19:54:42Z"),
+            dict(commit_sha="a", commit_date="2026-12-11T19:41:12+08:00", timestamp_utc="2026-12-12T04:00:00Z"),
+            dict(commit_sha="e", commit_date="2026-12-11T11:00:00-07:00", timestamp_utc="2026-12-11T19:00:00.000001Z"),
+            dict(commit_sha="d", commit_date="2026-12-12T02:00:00+08:00", timestamp_utc="2026-12-11T19:00:00Z"),
+            dict(commit_sha="c", commit_date="2026-12-11T18:00:00Z", timestamp_utc="2026-12-12T03:00:00+08:00"),
+            dict(commit_sha="b", timestamp_utc="2026-12-12T00:00:00+08:00"),
+        ]
+        original = json.dumps(rows)
+        for source in (rows, reversed(rows)):
+            ordered = sorted(source, key=collector.sort_key)
+            self.assertEqual([row["commit_sha"] for row in ordered], list("abcdef"))
+        self.assertEqual(json.dumps(rows), original)
+
+    def test_history_requires_absolute_measurement_and_never_guesses_a_zone(self):
+        row = dict(commit_sha="a", timestamp_utc="2026-12-11T18:00:00Z")
+        for date in (None, ""):
+            self.assertEqual(collector.sort_key(dict(row, commit_date=date)), collector.sort_key(row))
+        for field in ("commit_date", "timestamp_utc"):
+            for value in ("2026-12-11T18:00:00", "2026-12-11T18:00:00+08:60", "bad", False):
+                with self.assertRaises(ValueError):
+                    collector.sort_key({**row, field: value})
+        with self.assertRaises(ValueError):
+            collector.sort_key(dict(commit_sha="a", commit_date=row["timestamp_utc"]))
+
+    def test_published_history_matches_collector_order(self):
+        root = Path(__file__).resolve().parents[1]
+        rows = collector.load_jsonl(root / "data/history.jsonl")
+        published = json.loads((root / "docs/data/history.json").read_text(encoding="utf-8"))
+        self.assertEqual(rows, sorted(rows, key=collector.sort_key))
+        self.assertEqual(published["entries"], rows)
+
     def test_matched_ratios_and_legacy_keys(self):
         result = metrics(sample_report())
         self.assertEqual(result["wall_time"]["emlf_s"], 80)
