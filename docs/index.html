@@ -699,7 +699,7 @@
           type: 'line',
           data: { labels, datasets },
           options: commonChartOptions(entries, tooltip, {
-            y: { ticks: { color: COLORS.tick, callback: v => `${v}${unit}` }, grid: { color: COLORS.grid } },
+            y: { ticks: { color: COLORS.tick, callback: v => `${Number(v.toPrecision(6))}${unit}` }, grid: { color: COLORS.grid } },
           }),
         });
       }

@@ -32,8 +32,6 @@ jobs:
     name: Run frozen MLF cold-build benchmark
     runs-on: ubuntu-24.04
     timeout-minutes: 240
-    env:
-      HAS_REPORT: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.report != null }}
     outputs:
       deploy_pages: ${{ steps.publish.outputs.deploy_pages || 'false' }}
     steps:
@@ -53,7 +51,6 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Select target mlf commit
-        if: env.HAS_REPORT != 'true'
         id: target
         shell: bash
         env:
@@ -62,6 +59,15 @@ jobs:
           DISPATCH_SHA: ${{ github.event.client_payload.sha }}
           INCLUDE_NATIVE: ${{ inputs.include_native }}
         run: |
+          # Only the original SHA-only payload may start a dispatch build.
+          if [ "$EVENT_NAME" = repository_dispatch ]; then
+            [[ "$DISPATCH_SHA" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$DISPATCH_SHA" HEAD
+            if ! jq -e '.client_payload | keys == ["sha"]' "$GITHUB_EVENT_PATH" >/dev/null; then
+              echo "has_report=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           python3 .mlf-perf-repo/scripts/select_target.py \
             --event-name "$EVENT_NAME" \
             --input-ref "$INPUT_REF" \
@@ -107,7 +113,7 @@ jobs:
             printf '%s' "$1" | tr '\r\n' '  ' | cut -c1-200
           }
 
-          git checkout --force "$TARGET_REF"
+          git checkout --force "$TARGET_REF" || exit 1
           git clean -fdx
           resolved_sha="$(git rev-parse 'HEAD^{commit}')"
           echo "resolved_sha=$resolved_sha" >> "$GITHUB_OUTPUT"
@@ -209,9 +215,11 @@ jobs:
 
       - name: Record metrics or skip, push to main, and stage Pages
         id: publish
-        if: env.HAS_REPORT == 'true' || steps.target.outputs.should_run == 'true'
+        if: steps.target.outputs.has_report == 'true' || steps.target.outputs.should_run == 'true'
         shell: bash
         env:
+          HAS_REPORT: ${{ steps.target.outputs.has_report }}
+          GH_TOKEN: ${{ github.token }}
           OUTCOME: ${{ steps.run.outputs.outcome }}
           RESOLVED_SHA: ${{ steps.run.outputs.resolved_sha }}
           NATIVE_ERROR: ${{ steps.run.outputs.native_error }}
@@ -225,9 +233,12 @@ jobs:
             # against main and links back to the original benchmark receipts.
             OUTCOME=recorded
             RESOLVED_SHA="$(jq -r '.client_payload.sha' "$GITHUB_EVENT_PATH")"
-            source_args=(--dispatch-event "$GITHUB_EVENT_PATH")
+            run_id="$(jq -er '.client_payload.run_id | tostring | select(test("^[1-9][0-9]*$"))' "$GITHUB_EVENT_PATH")"
+            gh api "repos/mlf-lang/mlf/actions/runs/$run_id" > "$RUNNER_TEMP/source-run.json"
+            source_args=(--dispatch-event "$GITHUB_EVENT_PATH" --source-run "$RUNNER_TEMP/source-run.json")
           else
             source_args=(--report .mlf-build/frozen-build-benchmark/report.json
+                         --expected-sha "$RESOLVED_SHA"
                          --benchmark-dir .mlf-build/frozen-build-benchmark
                          --producer-dir .mlf-build/shared-ghc)
           fi
@@ -251,6 +262,7 @@ jobs:
               git push origin main
             else
               echo "No history changes to commit."
+              exit 0
             fi
             echo "deploy_pages=true" >> "$GITHUB_OUTPUT"
           elif [ "$OUTCOME" = "skip" ]; then

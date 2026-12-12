@@ -19,6 +19,8 @@ from typing import Any
 MIB = 1024 * 1024
 GIB = 1024 * 1024 * 1024
 CONFIG = Path(__file__).resolve().parents[1] / "harness/tools/performance/frozen-build/config.json"
+SOURCE_RUN = "https://github.com/mlf-lang/mlf/actions/runs/"
+TREND_ORDER = ["ghc", "head.hosted_fused", "head.native_split", "head.hosted_split", "head.native_fused"]
 ENDPOINTS = {
     "hosted_fused": "crate-plan-v1",
     "hosted_split": "production-split-hosted-v1",
@@ -169,27 +171,46 @@ def build_native_metrics(
     }
 
 
+def check_measurements(run: dict[str, Any], cpu: int) -> None:
+    def positive(x):
+        return type(x) in (int, float) and math.isfinite(x) and x > 0
+
+    stages = run.get("stages")
+    if (run.get("passed") is not True or run.get("status") != "passed"
+            or type(run.get("jobs")) is not int or run["jobs"] != 1
+            or type(run.get("cpu_pinned")) is not int or run["cpu_pinned"] != cpu
+            or not positive(run.get("wall_seconds")) or not positive(run.get("cpu_seconds"))
+            or any(type(run.get(k)) is not int or run[k] <= 0
+                   for k in ("peak_rss_bytes", "sampled_process_tree_peak_rss_bytes"))
+            or not stages or any(not positive(s.get("wall_seconds")) for s in stages)
+            or round(sum(s["wall_seconds"] for s in stages), 6) != run["wall_seconds"]):
+        raise ValueError("Invalid matrix measurements")
+
+
 def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
     """Keep one matched round intact. Never source missing legs from other runs."""
     matrix = report["matrix"]
-    if (matrix.get("schema") != "frozen-matrix-v1" or matrix.get("repeats") != 1
+    if (matrix.get("schema") != "frozen-matrix-v1"
+            or type(matrix.get("repeats")) is not int or matrix["repeats"] != 1
             or len(matrix["rounds"]) != 1):
         raise ValueError("Expected one frozen-matrix-v1 trend round")
     cohort = matrix["rounds"][0]
     ghc, head = cohort["ghc"], cohort["head"]
-    if ("base" in cohort or ghc != report["cold_build_a_ghc"]
+    if ("base" in cohort or cohort.get("order") != TREND_ORDER or ghc != report["cold_build_a_ghc"]
             or head.get("hosted_fused") != report["cold_build_head_hosted_mlf"]
             or head.get("native_split") != report["cold_build_head_native_mlf"]):
         raise ValueError("Matrix cohort disagrees with trend report")
     cpu = report["host"]["cpu_pinned"]
-    if (cpu is None or ghc.get("cpu_pinned") != cpu or ghc.get("jobs") != 1
-            or not math.isfinite(ghc["wall_seconds"]) or ghc["wall_seconds"] <= 0):
+    if type(cpu) is not int or cpu < 0 or ghc.get("reused_modules", 0) != 0:
         raise ValueError("Invalid matrix GHC reference")
+    check_measurements(ghc, cpu)
 
     lanes = {}
     producers = {}
     times = {}
     runtime = head["hosted_fused"].get("runtime_sha256")
+    if not re.fullmatch("[a-f0-9]{64}", runtime or ""):
+        raise ValueError("Missing or invalid runtime digest")
     for key, endpoint in ENDPOINTS.items():
         run = head.get(key, {"status": "missing", "endpoint": endpoint})
         status = run["status"]
@@ -203,11 +224,10 @@ def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
                 raise ValueError(f"Unexpected status for {key}: {status}")
             lane["error"] = str(run.get("error") or "")[:300]
             continue
-        if (run.get("passed") is not True or run.get("jobs") != 1
-                or run.get("cpu_pinned") != cpu or run.get("commit_sha") != report["head_sha"]
-                or run.get("reused_groups") != 0 or run.get("runtime_sha256") != runtime
-                or not math.isfinite(run["wall_seconds"])
-                or run["wall_seconds"] <= 0):
+        check_measurements(run, cpu)
+        if (run.get("commit_sha") != report["head_sha"] or run.get("runtime_sha256") != runtime
+                or type(run.get("reused_groups")) is not int or run["reused_groups"] != 0
+                or type(run.get("fresh_groups")) is not int or run["fresh_groups"] <= 0):
             raise ValueError(f"Unmatched or invalid matrix lane: {key}")
         producer = key.split("_")[0]
         digest = run["producer_sha256"]
@@ -425,8 +445,9 @@ def load_jsonl(path: Path) -> list[dict[str, Any]]:
             obj = json.loads(text)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON on line {line_no} of {path}: {exc}") from exc
-        if isinstance(obj, dict) and obj.get("commit_sha"):
-            entries.append(obj)
+        if not isinstance(obj, dict) or not obj.get("commit_sha"):
+            raise ValueError(f"Invalid history entry on line {line_no}")
+        entries.append(obj)
     return entries
 
 
@@ -466,8 +487,11 @@ def sync_history_json(perf_repo: Path, merged: list[dict[str, Any]], skipped_cou
 
 
 def record_skip(args: argparse.Namespace) -> int:
-    if not args.skip_sha:
-        raise ValueError("--skip-sha is required with --record-skip")
+    if not re.fullmatch("[0-9a-f]{40}", args.skip_sha):
+        raise ValueError("--skip-sha must be a full commit SHA")
+    existing = sorted(load_jsonl(args.perf_repo / "data/history.jsonl"), key=sort_key)
+    if any(item["commit_sha"] == args.skip_sha and item["metrics"].get("matrix") for item in existing):
+        return 0
     skipped_path = args.perf_repo / "data" / "backfill-skipped.json"
     skipped = load_skipped(skipped_path)
     skipped[args.skip_sha] = {
@@ -478,18 +502,43 @@ def record_skip(args: argparse.Namespace) -> int:
     }
     write_atomic(skipped_path, json.dumps(skipped, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
 
-    jsonl_path = args.perf_repo / "data" / "history.jsonl"
-    existing = sorted(load_jsonl(jsonl_path), key=sort_key)
     sync_history_json(args.perf_repo, existing, len(skipped))
     print(f"Recorded backfill skip for {args.skip_sha[:7]}: {skipped[args.skip_sha]['reason']}")
     return 0
 
 
+def measured_at(entry):
+    stamp = dt.datetime.fromisoformat(entry["timestamp_utc"].replace("Z", "+00:00"))
+    if stamp.tzinfo is None:
+        raise ValueError("Expected an absolute measurement timestamp")
+    return stamp
+
+
+def keep_previous(previous, entry):
+    old, new = previous["metrics"], entry["metrics"]
+    if (old.get("matrix") and not new.get("matrix")) or (old.get("native") and not new.get("native")):
+        return True
+    # Source runs (including recovered artifacts) take priority over local reruns.
+    if old.get("matrix") and previous["run_url"].startswith(SOURCE_RUN):
+        if not entry["run_url"].startswith(SOURCE_RUN):
+            return True
+        if previous["run_id"] == entry["run_id"]:
+            if old != new or measured_at(previous) != measured_at(entry):
+                raise ValueError("Conflicting results for the same source run")
+            return True
+        return int(entry["run_id"]) < int(previous["run_id"]) or measured_at(entry) <= measured_at(previous)
+    if old.get("matrix") and not entry["run_url"].startswith(SOURCE_RUN):
+        return measured_at(entry) <= measured_at(previous)
+    return previous == entry
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    source = parser.add_mutually_exclusive_group()
+    source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--dispatch-event", type=Path, help="GitHub event containing a compact main trend")
     source.add_argument("--report", type=Path, default=None, help="Path to benchmark report.json")
+    parser.add_argument("--source-run", type=Path, help="Source Actions run metadata from the MLF API")
+    parser.add_argument("--expected-sha", help="Resolved checkout or recovered artifact SHA")
     parser.add_argument("--benchmark-dir", type=Path, default=None, help="Path to .mlf-build/frozen-build-benchmark")
     parser.add_argument("--producer-dir", type=Path, default=None, help="Path to .mlf-build/shared-ghc")
     parser.add_argument("--mlf-repo", type=Path, default=None, help="Path to mlf-lang/mlf git checkout")
@@ -501,7 +550,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--commit-message", default=None, help="Override commit subject")
     parser.add_argument("--commit-author", default=None, help="Override commit author")
     parser.add_argument("--native-backfill-error", default="", help="Optional error note if native backfill failed")
-    parser.add_argument("--record-skip", action="store_true", help="Record a skipped historical commit")
+    source.add_argument("--record-skip", action="store_true", help="Record a skipped historical commit")
     parser.add_argument("--skip-sha", default="", help="Commit SHA to mark skipped")
     parser.add_argument("--skip-reason", default="", help="Reason the historical commit was skipped")
     args = parser.parse_args(argv)
@@ -510,20 +559,36 @@ def main(argv: list[str] | None = None) -> int:
         return record_skip(args)
 
     if args.dispatch_event:
+        if (not args.mlf_repo or not args.source_run or args.expected_sha is not None
+                or args.benchmark_dir or args.producer_dir or args.native_backfill_error):
+            raise ValueError("Dispatch requires main checkout and source metadata only")
         payload = json.loads(args.dispatch_event.read_text(encoding="utf-8"))["client_payload"]
+        run = json.loads(args.source_run.read_text(encoding="utf-8"))
         report = payload["report"]
         sha, args.run_id = payload["sha"], str(payload["run_id"])
         if (not re.fullmatch("[a-f0-9]{40}", sha) or report.get("head_sha") != sha
-                or not re.fullmatch("[0-9]+", args.run_id) or "matrix" not in report):
+                or not re.fullmatch("[1-9][0-9]*", args.run_id) or "matrix" not in report
+                or str(run["id"]) != args.run_id or run["head_sha"] != sha
+                or run["path"] != ".github/workflows/frozen-build-benchmark.yml"
+                or run["event"] != "push" or run["head_branch"] != "main"
+                or (run["status"], run["conclusion"]) not in (("in_progress", None), ("completed", "success"))):
             raise ValueError("Invalid main dispatch provenance")
-        if args.mlf_repo is not None:
-            subprocess.run(["git", "-C", str(args.mlf_repo), "merge-base", "--is-ancestor", sha, "HEAD"],
-                           check=True)
-        args.run_url = f"https://github.com/mlf-lang/mlf/actions/runs/{args.run_id}"
-    elif args.report:
-        report = json.loads(args.report.read_text(encoding="utf-8"))
+        subprocess.run(["git", "-C", str(args.mlf_repo), "merge-base", "--is-ancestor", sha, "HEAD"],
+                       check=True)
+        args.run_url = SOURCE_RUN + args.run_id
     else:
-        raise ValueError("Provide --dispatch-event, --report or --record-skip")
+        report = json.loads(args.report.read_text(encoding="utf-8"))
+        expected = args.expected_sha
+        if expected is None and args.mlf_repo:
+            expected = git_show_field(args.mlf_repo, "HEAD", "%H")
+        if args.source_run or not re.fullmatch("[a-f0-9]{40}", expected or "") or report["head_sha"] != expected:
+            raise ValueError("Report does not match the selected commit")
+    if "matrix" in report:
+        head = report["matrix"]["rounds"][0]["head"]
+        if head.keys() != ENDPOINTS.keys() or any(leg.get("status") != "passed" for leg in head.values()):
+            raise ValueError("Successful matrix trends require all four routes")
+    measured_at(report)
+    json.dumps(report, allow_nan=False)
     new_entry = build_entry(
         report,
         benchmark_dir=args.benchmark_dir,
@@ -543,23 +608,22 @@ def main(argv: list[str] | None = None) -> int:
 
     existing = load_jsonl(jsonl_path)
     by_sha: dict[str, dict[str, Any]] = {str(item["commit_sha"]): item for item in existing}
-    # A manual hosted-only rerun must not erase a more complete cohort.
+    if len(by_sha) != len(existing):
+        raise ValueError("Duplicate commit in history")
     previous = by_sha.get(new_entry["commit_sha"])
-    if previous:
-        old, new = previous["metrics"], new_entry["metrics"]
-        if ((old.get("matrix") and not new.get("matrix"))
-                or (old.get("native") and not new.get("native"))):
-            print("Keeping existing benchmark with more complete route coverage")
-            return 0
+    if previous and keep_previous(previous, new_entry):
+        print("Keeping existing benchmark")
+        return 0
     by_sha[new_entry["commit_sha"]] = new_entry
     merged = sorted(by_sha.values(), key=sort_key)
 
+    jsonl_text = "".join(json.dumps(item, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n"
+                         for item in merged)
     skipped = load_skipped(skipped_path)
     if new_entry["commit_sha"] in skipped:
         del skipped[new_entry["commit_sha"]]
         write_atomic(skipped_path, json.dumps(skipped, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
 
-    jsonl_text = "".join(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n" for item in merged)
     write_atomic(jsonl_path, jsonl_text)
     sync_history_json(args.perf_repo, merged, len(skipped))
 

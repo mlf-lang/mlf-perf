@@ -32,8 +32,10 @@ comparisons stay in the source benchmark artifacts.
 
 - On a successful main push benchmark, `mlf-lang/mlf` dispatches `mlf-main-push`
   with a compact report, SHA and source run ID. The workflow reads the event
-  file, verifies the SHA against the checked-out main history and records the
-  original run without rebuilding. Legacy SHA-only dispatches still run locally.
+  file, verifies the SHA against main history and checks the source workflow,
+  push, branch and SHA against the Actions run before recording all five results.
+  Only SHA-only dispatches build locally. A duplicate does not publish again.
+  To recover a failed deployment, run the existing Pages workflow on main.
 - The hourly job at minute 37 UTC fills missing main commits and walks first-parent
   history down to `ac04460d`. It uses `run --mode trend --full-matrix` on commits
   that support it. Older commits keep their existing A/B and optional C coverage,
