@@ -10,6 +10,7 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const legacy = require(path.join(docs, 'data/history.json')).entries
   .find(row => row.metrics.native && !row.metrics.matrix);
 const newer = structuredClone(legacy);
+newer.metrics.wall_time.ghc_s *= 0.999999;
 newer.metrics.matrix = {
   lanes: {
     hosted_fused: { wall_s: 70, ratio_over_ghc_wall: 0.7 },
@@ -32,6 +33,7 @@ const ready = vm.runInNewContext(script, {
 });
 ready.then(() => {
   assert.equal(elements.get('empty-state').textContent, undefined);
+  assert.match(elements.get('kpi-grid').innerHTML, />0\.00%<\/span>/);
   const wall = charts['chart-wall'];
   assert.equal(wall.options.spanGaps, false);
   assert.equal(wall.data.datasets.length, 5);

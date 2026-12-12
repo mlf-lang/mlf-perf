@@ -536,11 +536,12 @@
       if (deltaPct === null) {
         return `<span class="delta-pill delta-neutral">${emptyLabel}</span>`;
       }
-      const sign = deltaPct > 0 ? '+' : '';
+      const rounded = Number(deltaPct.toFixed(2));
+      const sign = rounded > 0 ? '+' : '';
       const cls = Math.abs(deltaPct) < 0.05
         ? 'delta-neutral'
         : (deltaPct < 0 ? 'delta-good' : 'delta-bad');
-      return `<span class="delta-pill ${cls}">${sign}${deltaPct.toFixed(2)}%</span>`;
+      return `<span class="delta-pill ${cls}">${sign}${rounded.toFixed(2)}%</span>`;
     }
 
     function escapeHtml(str) {

@@ -21,6 +21,14 @@ GIB = 1024 * 1024 * 1024
 CONFIG = Path(__file__).resolve().parents[1] / "harness/tools/performance/frozen-build/config.json"
 SOURCE_RUN = "https://github.com/mlf-lang/mlf/actions/runs/"
 TREND_ORDER = ["ghc", "head.hosted_fused", "head.native_split", "head.hosted_split", "head.native_fused"]
+FUSED_STAGES = ["source-to-llvm", "llvm-to-object", "native-link"]
+STAGES = {
+    "ghc": ["ghc-o2-cold"],
+    "hosted_fused": FUSED_STAGES,
+    "native_fused": FUSED_STAGES,
+    "hosted_split": ["hosted-cold-build"],
+    "native_split": ["native-cold-build"],
+}
 ENDPOINTS = {
     "hosted_fused": "crate-plan-v1",
     "hosted_split": "production-split-hosted-v1",
@@ -171,18 +179,50 @@ def build_native_metrics(
     }
 
 
-def check_measurements(run: dict[str, Any], cpu: int) -> None:
+def check_recorded_stats(report: dict[str, Any]) -> None:
+    """Check optional A/B/C observations before rounding or coercing to int."""
+    def check(obj, fields):
+        for field in fields.split():
+            value = (obj or {}).get(field)
+            if value is None:
+                continue
+            types = (int, float) if field.endswith("_seconds") else (int,)
+            if type(value) not in types or not math.isfinite(value) or value < 0:
+                raise ValueError(f"Invalid benchmark statistic: {field}")
+
+    ghc = report["cold_build_a_ghc"]
+    hosted = report["cold_build_head_hosted_mlf"]
+    native = report.get("cold_build_head_native_mlf") or {}
+    check(report.get("head_producer"), "emlf_bytes")
+    check(report.get("native_producer"), "setup_wall_seconds")
+    for run in (ghc, hosted):
+        check(run.get("rts"), "bytes_allocated max_live_bytes")
+    for run, names in ((ghc, ("emlf",)), (hosted, ("emlf", "program_ll", "program_o")), (native, ("emlf", "llvm"))):
+        for name in names:
+            check((run.get("artifacts") or {}).get(name), "bytes count" if name == "llvm" else "bytes")
+    check(hosted, "cold_dir_bytes emlf_peak_rss_bytes")
+    check(native, "cold_dir_bytes user_seconds system_seconds")
+    check(native.get("gc"), "observed_allocated_bytes_at_collections collection_count peak_heap_bytes "
+          "complete_collection_seconds world_stopped_seconds stream_count compiler_stream_count manager_stream_count")
+
+
+def check_measurements(run: dict[str, Any], cpu: int, key: str) -> None:
     def positive(x):
         return type(x) in (int, float) and math.isfinite(x) and x > 0
 
-    stages = run.get("stages")
+    stages = run.get("stages") or []
+    names = [s["name"] for s in stages]
+    if key.endswith("_fused"):
+        names = [name.rsplit(":", 1)[-1] for name in names]
+    if names != STAGES[key]:
+        raise ValueError(f"Unexpected build stages for {key}")
     if (run.get("passed") is not True or run.get("status") != "passed"
             or type(run.get("jobs")) is not int or run["jobs"] != 1
             or type(run.get("cpu_pinned")) is not int or run["cpu_pinned"] != cpu
             or not positive(run.get("wall_seconds")) or not positive(run.get("cpu_seconds"))
             or any(type(run.get(k)) is not int or run[k] <= 0
                    for k in ("peak_rss_bytes", "sampled_process_tree_peak_rss_bytes"))
-            or not stages or any(not positive(s.get("wall_seconds")) for s in stages)
+            or any(type(s.get("wall_seconds")) not in (int, float) or s["wall_seconds"] < 0 for s in stages)
             or round(sum(s["wall_seconds"] for s in stages), 6) != run["wall_seconds"]):
         raise ValueError("Invalid matrix measurements")
 
@@ -203,7 +243,7 @@ def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
     cpu = report["host"]["cpu_pinned"]
     if type(cpu) is not int or cpu < 0 or ghc.get("reused_modules", 0) != 0:
         raise ValueError("Invalid matrix GHC reference")
-    check_measurements(ghc, cpu)
+    check_measurements(ghc, cpu, "ghc")
 
     lanes = {}
     producers = {}
@@ -224,7 +264,7 @@ def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
                 raise ValueError(f"Unexpected status for {key}: {status}")
             lane["error"] = str(run.get("error") or "")[:300]
             continue
-        check_measurements(run, cpu)
+        check_measurements(run, cpu, key)
         if (run.get("commit_sha") != report["head_sha"] or run.get("runtime_sha256") != runtime
                 or type(run.get("reused_groups")) is not int or run["reused_groups"] != 0
                 or type(run.get("fresh_groups")) is not int or run["fresh_groups"] <= 0):
@@ -296,6 +336,7 @@ def build_entry(
             or any(frozen_src.get(k) != v for k, v in config["frozen_source"].items())):
         raise ValueError("Expected a passing trend for the pinned Frozen MLF workload")
 
+    check_recorded_stats(report)
     matrix = build_matrix_metrics(report) if "matrix" in report else None
     if mlf_repo is not None:
         commit_date = commit_date or git_show_field(mlf_repo, head_sha, "%cI")
@@ -507,11 +548,24 @@ def record_skip(args: argparse.Namespace) -> int:
     return 0
 
 
-def measured_at(entry):
-    stamp = dt.datetime.fromisoformat(entry["timestamp_utc"].replace("Z", "+00:00"))
+def parse_time(value):
+    stamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
     if stamp.tzinfo is None:
         raise ValueError("Expected an absolute measurement timestamp")
     return stamp
+
+
+def measured_at(entry):
+    return parse_time(entry["timestamp_utc"])
+
+
+def check_run_time(report, run):
+    start = parse_time(run.get("run_started_at") or run["created_at"])
+    # Actions exposes whole seconds. A dispatch may arrive before its job completes.
+    end = (parse_time(run["updated_at"]) + dt.timedelta(seconds=1)
+           if run["status"] == "completed" else dt.datetime.now(dt.timezone.utc))
+    if not start <= measured_at(report) < end:
+        raise ValueError("Measurement is outside the source run")
 
 
 def keep_previous(previous, entry):
@@ -573,6 +627,7 @@ def main(argv: list[str] | None = None) -> int:
                 or run["event"] != "push" or run["head_branch"] != "main"
                 or (run["status"], run["conclusion"]) not in (("in_progress", None), ("completed", "success"))):
             raise ValueError("Invalid main dispatch provenance")
+        check_run_time(report, run)
         subprocess.run(["git", "-C", str(args.mlf_repo), "merge-base", "--is-ancestor", sha, "HEAD"],
                        check=True)
         args.run_url = SOURCE_RUN + args.run_id

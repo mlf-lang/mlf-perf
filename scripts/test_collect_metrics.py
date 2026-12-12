@@ -14,15 +14,21 @@ def sample_report():
         "sampled_process_tree_peak_rss_bytes": 2097152,
         "wall_seconds": 100, "cpu_seconds": 99, "peak_rss_bytes": 1048576,
         "rts": {"bytes_allocated": 123}, "artifacts": {"emlf": {"bytes": 1024}},
-        "stages": [{"name": "ghc", "wall_seconds": 100}],
+        "stages": [{"name": "ghc-o2-cold", "wall_seconds": 100}],
     }
 
     def run(endpoint, producer, wall):
+        stages = [{"name": "test:source-to-llvm", "wall_seconds": wall - 2},
+                  {"name": "test:llvm-to-object", "wall_seconds": 1},
+                  {"name": "test:native-link", "wall_seconds": 1}]
+        if endpoint.startswith("production-split"):
+            name = "hosted-cold-build" if producer == "a" else "native-cold-build"
+            stages = [{"name": name, "wall_seconds": wall}]
         return {
             **ghc, "commit_sha": "f" * 40, "reused_groups": 0, "fresh_groups": 7031,
             "producer_sha256": producer * 64, "endpoint": endpoint, "wall_seconds": wall,
             "runtime_sha256": "c" * 64,
-            "stages": [{"name": "build", "wall_seconds": wall}],
+            "stages": stages,
             "artifacts": {"program_o": {"bytes": 1024}}, "cold_dir_bytes": 5678,
         }
 
@@ -126,6 +132,40 @@ class CollectTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=field):
                 metrics(report)
 
+    def test_recorded_statistics_and_stage_identity(self):
+        for change in (
+            lambda r: r["cold_build_head_hosted_mlf"]["artifacts"].update(emlf={"bytes": -1048576}),
+            lambda r: r["cold_build_a_ghc"]["rts"].update(bytes_allocated=-1),
+            lambda r: r["cold_build_head_native_mlf"].update(gc={"complete_collection_seconds": -100}),
+            lambda r: r["native_producer"].update(setup_wall_seconds=-99),
+            lambda r: r["head_producer"].update(emlf_bytes=True),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_fused"].update(
+                stages=[{"name": "test:source-to-llvm", "wall_seconds": 100}]),
+            lambda r: r["cold_build_head_native_mlf"]["stages"][0].update(name="hosted-cold-build"),
+            lambda r: r["cold_build_a_ghc"]["stages"][0].update(name=""),
+        ):
+            report = sample_report()
+            change(report)
+            with self.assertRaises(ValueError):
+                metrics(report)
+        report = sample_report()
+        report["cold_build_head_native_mlf"].update(
+            cold_dir_bytes=None, gc={"collection_count": 0, "world_stopped_seconds": 0.0})
+        native = metrics(report)["native"]
+        self.assertIsNone(native["cold_dir_bytes"])
+        self.assertEqual(native["gc"]["collection_count"], 0)
+        self.assertEqual(native["gc"]["world_stopped_seconds"], 0.0)
+
+    def test_dispatch_time_window(self):
+        run = dict(created_at="2026-12-11T23:00:00Z", run_started_at="2026-12-11T23:59:00Z",
+                   updated_at="2026-12-12T00:00:00Z", status="completed")
+        collector.check_run_time({"timestamp_utc": "2026-12-12T00:00:00.999Z"}, run)
+        for stamp in ("2026-12-11T23:58:00Z", "2026-12-12T00:00:01Z", "2031-01-01T00:00:00Z"):
+            with self.assertRaises(ValueError):
+                collector.check_run_time({"timestamp_utc": stamp}, run)
+        with self.assertRaises(ValueError):
+            collector.check_run_time({"timestamp_utc": "9999-01-01T00:00:00Z"}, dict(run, status="in_progress"))
+
     @patch.object(collector, "git_show_field", return_value=None)
     @patch.object(collector.subprocess, "run")
     def test_dispatch_preserves_origin_and_protects_matrix_from_downgrade(self, git, _show):
@@ -136,6 +176,7 @@ class CollectTest(unittest.TestCase):
             event.write_text(json.dumps({"client_payload": payload}))
             source = Path(tmp) / "run.json"
             run = dict(id=4321, head_sha=payload["sha"], event="push", head_branch="main",
+                       created_at="2026-12-11T23:59:00Z", updated_at="2026-12-12T00:01:00Z",
                        path=".github/workflows/frozen-build-benchmark.yml", status="in_progress", conclusion=None)
             source.write_text(json.dumps(run))
             args = ["--perf-repo", tmp, "--mlf-repo", tmp, "--dispatch-event", str(event),
