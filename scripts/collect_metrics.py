@@ -499,12 +499,18 @@ def load_skipped(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def sort_key(entry: dict[str, Any]) -> tuple[str, str, str]:
-    return (
-        str(entry.get("commit_date") or entry.get("timestamp_utc") or ""),
-        str(entry.get("timestamp_utc") or ""),
-        str(entry.get("commit_sha") or ""),
-    )
+def sort_key(entry: dict[str, Any]) -> tuple[dt.datetime, dt.datetime, str]:
+    """Compare absolute instants without changing either timestamp in the record."""
+    def instant(value):
+        # fromisoformat alone normalizes malformed offsets such as +08:60.
+        if not isinstance(value, str) or not re.search(r"(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$", value):
+            raise ValueError(f"Missing or invalid history timestamp for {entry['commit_sha']}")
+        return parse_time(value)
+
+    measured = instant(entry.get("timestamp_utc"))
+    date = entry.get("commit_date")
+    committed = measured if date in (None, "") else instant(date)
+    return committed, measured, entry["commit_sha"]
 
 
 def write_atomic(path: Path, content: str) -> None:
