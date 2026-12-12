@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-12T03:36:05.183693+00:00",
-  "count": 60,
+  "updated_at": "2026-12-12T04:01:38.761008+00:00",
+  "count": 66,
   "skipped_count": 0,
   "entries": [
     {
@@ -240,6 +240,64 @@
             "manager_stream_count": 16
           }
         }
+      }
+    },
+    {
+      "commit_sha": "8e5768eb4e8ef1d6d8882bdb06ad7529982132b3",
+      "commit_short": "8e5768e",
+      "commit_date": "2026-12-07T02:26:28Z",
+      "commit_message": "perf(llvm): emit static .rodata 0-cap closures and direct-env w=1 closures (A-Lite)",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-07T04:01:53.158059+00:00",
+      "trigger": "artifact_backfill",
+      "run_id": "47746110606",
+      "run_url": "https://github.com/mlf-lang/mlf/actions/runs/47746110606",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 184.9727,
+          "ghc_s": 150.2709,
+          "ratio": 1.2309,
+          "emlf_cpu_s": 184.5709,
+          "ghc_cpu_s": 148.9818,
+          "emlf_frontend_s": 145.7761,
+          "emlf_llvm_obj_s": 38.9816,
+          "emlf_link_s": 0.215
+        },
+        "peak_rss": {
+          "emlf_bytes": 1071869952,
+          "emlf_mib": 1022.21,
+          "emlf_frontend_bytes": 955887616,
+          "emlf_frontend_mib": 911.61,
+          "ghc_bytes": 1019432960,
+          "ghc_mib": 972.21
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712253,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": null,
+          "program_o_mib": null,
+          "producer_emlf_bytes": null,
+          "producer_emlf_mib": null,
+          "emlf_cold_dir_bytes": null,
+          "emlf_cold_dir_mib": null
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233482143112,
+          "emlf_gib": 217.447,
+          "ghc_bytes": 192452710984,
+          "ghc_gib": 179.236,
+          "emlf_max_live_mib": 300.62,
+          "ghc_max_live_mib": 302.82
+        },
+        "native": null
       }
     },
     {
@@ -693,6 +751,64 @@
       }
     },
     {
+      "commit_sha": "f7db97017d50f31920861571c3f8a3310528f4ac",
+      "commit_short": "f7db970",
+      "commit_date": "2026-12-07T06:06:36Z",
+      "commit_message": "Report offline CI attempt timings without conflating runner work and elapsed time",
+      "commit_author": "patrick",
+      "timestamp_utc": "2026-12-07T06:40:37.609622+00:00",
+      "trigger": "artifact_backfill",
+      "run_id": "47765168143",
+      "run_url": "https://github.com/mlf-lang/mlf/actions/runs/47765168143",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 144.9947,
+          "ghc_s": 129.6975,
+          "ratio": 1.1179,
+          "emlf_cpu_s": 144.6727,
+          "ghc_cpu_s": 129.6295,
+          "emlf_frontend_s": 108.3151,
+          "emlf_llvm_obj_s": 36.5707,
+          "emlf_link_s": 0.1089
+        },
+        "peak_rss": {
+          "emlf_bytes": 1072021504,
+          "emlf_mib": 1022.36,
+          "emlf_frontend_bytes": 1057726464,
+          "emlf_frontend_mib": 1008.73,
+          "ghc_bytes": 1073987584,
+          "ghc_mib": 1024.23
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712253,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": null,
+          "program_o_mib": null,
+          "producer_emlf_bytes": null,
+          "producer_emlf_mib": null,
+          "emlf_cold_dir_bytes": null,
+          "emlf_cold_dir_mib": null
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233652996616,
+          "emlf_gib": 217.606,
+          "ghc_bytes": 192452233488,
+          "ghc_gib": 179.235,
+          "emlf_max_live_mib": 386.37,
+          "ghc_max_live_mib": 314.34
+        },
+        "native": null
+      }
+    },
+    {
       "commit_sha": "c46342e6d2ef99455233a3557778cefc4f029e6f",
       "commit_short": "c46342e",
       "commit_date": "2026-12-07T06:07:09Z",
@@ -873,6 +989,186 @@
       }
     },
     {
+      "commit_sha": "5c250c0a794230bfe8325c29d931320065a0b00c",
+      "commit_short": "5c250c0",
+      "commit_date": "2026-12-07T07:25:30Z",
+      "commit_message": "Run async parity for full-suite pull requests",
+      "commit_author": "patrick",
+      "timestamp_utc": "2026-12-07T07:56:51.214379+00:00",
+      "trigger": "artifact_backfill",
+      "run_id": "47775356702",
+      "run_url": "https://github.com/mlf-lang/mlf/actions/runs/47775356702",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 140.3116,
+          "ghc_s": 135.942,
+          "ratio": 1.0321,
+          "emlf_cpu_s": 140.0381,
+          "ghc_cpu_s": 135.8106,
+          "emlf_frontend_s": 104.4528,
+          "emlf_llvm_obj_s": 35.6449,
+          "emlf_link_s": 0.214
+        },
+        "peak_rss": {
+          "emlf_bytes": 1072041984,
+          "emlf_mib": 1022.38,
+          "emlf_frontend_bytes": 1057947648,
+          "emlf_frontend_mib": 1008.94,
+          "ghc_bytes": 1067999232,
+          "ghc_mib": 1018.52
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712253,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": null,
+          "program_o_mib": null,
+          "producer_emlf_bytes": null,
+          "producer_emlf_mib": null,
+          "emlf_cold_dir_bytes": null,
+          "emlf_cold_dir_mib": null
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233658575168,
+          "emlf_gib": 217.612,
+          "ghc_bytes": 192451920392,
+          "ghc_gib": 179.235,
+          "emlf_max_live_mib": 384.17,
+          "ghc_max_live_mib": 319.14
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 938.5557,
+          "cpu_s": 938.2857,
+          "user_s": 897.3975,
+          "system_s": 40.8882,
+          "ratio_over_ghc_wall": 6.9041,
+          "ratio_over_hosted_wall": 6.6891,
+          "setup_wall_s": 226.6566,
+          "peak_rss_bytes": 3574063104,
+          "peak_rss_mib": 3408.49,
+          "sampled_process_tree_peak_rss_mib": 3408.49,
+          "binary_bytes": 20502568,
+          "binary_mib": 19.55,
+          "llvm_bytes": 112068951,
+          "llvm_mib": 106.88,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": null,
+          "cold_dir_mib": null,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 833701940320,
+            "observed_allocated_gib": 776.445,
+            "collection_count": 1601,
+            "complete_collection_seconds": 343.7282,
+            "world_stopped_seconds": 316.1826,
+            "peak_heap_mib": 3119.94,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "14e9a5522f02ddc963b9f34cd6713406c8f53d55",
+      "commit_short": "14e9a55",
+      "commit_date": "2026-12-07T07:26:39Z",
+      "commit_message": "Document pre-reuse Linux async runner work and scheduling",
+      "commit_author": "patrick",
+      "timestamp_utc": "2026-12-07T08:08:44.991252+00:00",
+      "trigger": "artifact_backfill",
+      "run_id": "47777101263",
+      "run_url": "https://github.com/mlf-lang/mlf/actions/runs/47777101263",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 153.8037,
+          "ghc_s": 138.6879,
+          "ratio": 1.109,
+          "emlf_cpu_s": 153.489,
+          "ghc_cpu_s": 138.5534,
+          "emlf_frontend_s": 115.9242,
+          "emlf_llvm_obj_s": 37.6673,
+          "emlf_link_s": 0.2121
+        },
+        "peak_rss": {
+          "emlf_bytes": 1072062464,
+          "emlf_mib": 1022.4,
+          "emlf_frontend_bytes": 1057931264,
+          "emlf_frontend_mib": 1008.92,
+          "ghc_bytes": 1160278016,
+          "ghc_mib": 1106.53
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15587296,
+          "emlf_binary_mib": 14.87,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81712253,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": null,
+          "program_o_mib": null,
+          "producer_emlf_bytes": null,
+          "producer_emlf_mib": null,
+          "emlf_cold_dir_bytes": null,
+          "emlf_cold_dir_mib": null
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233658575168,
+          "emlf_gib": 217.612,
+          "ghc_bytes": 192452412664,
+          "ghc_gib": 179.235,
+          "emlf_max_live_mib": 384.17,
+          "ghc_max_live_mib": 325.87
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 924.8524,
+          "cpu_s": 924.5839,
+          "user_s": 885.0651,
+          "system_s": 39.5188,
+          "ratio_over_ghc_wall": 6.6686,
+          "ratio_over_hosted_wall": 6.0132,
+          "setup_wall_s": 245.1888,
+          "peak_rss_bytes": 3581140992,
+          "peak_rss_mib": 3415.24,
+          "sampled_process_tree_peak_rss_mib": 3415.24,
+          "binary_bytes": 20502568,
+          "binary_mib": 19.55,
+          "llvm_bytes": 112068951,
+          "llvm_mib": 106.88,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": null,
+          "cold_dir_mib": null,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 833707090464,
+            "observed_allocated_gib": 776.45,
+            "collection_count": 1598,
+            "complete_collection_seconds": 336.6858,
+            "world_stopped_seconds": 309.7475,
+            "peak_heap_mib": 3127.94,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
       "commit_sha": "b4029e47a74e40efe99308fb568e5598c04211da",
       "commit_short": "b4029e4",
       "commit_date": "2026-12-07T07:34:05Z",
@@ -955,6 +1251,96 @@
             "complete_collection_seconds": 363.6224,
             "world_stopped_seconds": 323.3862,
             "peak_heap_mib": 3119.94,
+            "stream_count": 26,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 16
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "d8ab2b82e915bf3076c6f7fed703e2953eb57420",
+      "commit_short": "d8ab2b8",
+      "commit_date": "2026-12-07T07:36:24Z",
+      "commit_message": "tests: add nursery poison/guard-page tests and update runtime ABI v8 coverage",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-07T08:31:04.144381+00:00",
+      "trigger": "artifact_backfill",
+      "run_id": "47780250006",
+      "run_url": "https://github.com/mlf-lang/mlf/actions/runs/47780250006",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 132.2118,
+          "ghc_s": 125.489,
+          "ratio": 1.0536,
+          "emlf_cpu_s": 131.9405,
+          "ghc_cpu_s": 125.4486,
+          "emlf_frontend_s": 96.9285,
+          "emlf_llvm_obj_s": 35.0697,
+          "emlf_link_s": 0.2136
+        },
+        "peak_rss": {
+          "emlf_bytes": 1073000448,
+          "emlf_mib": 1023.29,
+          "emlf_frontend_bytes": 1057705984,
+          "emlf_frontend_mib": 1008.71,
+          "ghc_bytes": 1045676032,
+          "ghc_mib": 997.23
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15623840,
+          "emlf_binary_mib": 14.9,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 81717407,
+          "program_ll_mib": 77.93,
+          "program_o_bytes": null,
+          "program_o_mib": null,
+          "producer_emlf_bytes": null,
+          "producer_emlf_mib": null,
+          "emlf_cold_dir_bytes": null,
+          "emlf_cold_dir_mib": null
+        },
+        "rts_allocated": {
+          "emlf_bytes": 233658751520,
+          "emlf_gib": 217.612,
+          "ghc_bytes": 192452219056,
+          "ghc_gib": 179.235,
+          "emlf_max_live_mib": 384.17,
+          "ghc_max_live_mib": 314.24
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 609.4226,
+          "cpu_s": 609.1485,
+          "user_s": 583.1676,
+          "system_s": 25.9809,
+          "ratio_over_ghc_wall": 4.8564,
+          "ratio_over_hosted_wall": 4.6094,
+          "setup_wall_s": 225.6209,
+          "peak_rss_bytes": 2797797376,
+          "peak_rss_mib": 2668.19,
+          "sampled_process_tree_peak_rss_mib": 2668.19,
+          "binary_bytes": 20542488,
+          "binary_mib": 19.59,
+          "llvm_bytes": 112096781,
+          "llvm_mib": 106.9,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": null,
+          "cold_dir_mib": null,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 69739423520,
+            "observed_allocated_gib": 64.95,
+            "collection_count": 317,
+            "complete_collection_seconds": 114.4053,
+            "world_stopped_seconds": 111.0552,
+            "peak_heap_mib": 2368.12,
             "stream_count": 26,
             "compiler_stream_count": 10,
             "manager_stream_count": 16
@@ -2395,6 +2781,96 @@
             "complete_collection_seconds": 88.8512,
             "world_stopped_seconds": 86.5412,
             "peak_heap_mib": 2256.12,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "01b7dbf4dd5b82f4448e9403bc1a2bc8e050e7b9",
+      "commit_short": "01b7dbf",
+      "commit_date": "2026-12-08T02:57:14Z",
+      "commit_message": "perf(inference+xmlf): optimize IntMap disjoint, dense validation, DataEnv kinds, and closed XType kinding",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-08T03:31:21.741043+00:00",
+      "trigger": "artifact_backfill",
+      "run_id": "47978564648",
+      "run_url": "https://github.com/mlf-lang/mlf/actions/runs/47978564648",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 135.1583,
+          "ghc_s": 123.6799,
+          "ratio": 1.0928,
+          "emlf_cpu_s": 134.9401,
+          "ghc_cpu_s": 123.6312,
+          "emlf_frontend_s": 97.6197,
+          "emlf_llvm_obj_s": 37.4286,
+          "emlf_link_s": 0.11
+        },
+        "peak_rss": {
+          "emlf_bytes": 1061933056,
+          "emlf_mib": 1012.74,
+          "emlf_frontend_bytes": 989573120,
+          "emlf_frontend_mib": 943.73,
+          "ghc_bytes": 1160155136,
+          "ghc_mib": 1106.41
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 15143360,
+          "emlf_binary_mib": 14.44,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 79674805,
+          "program_ll_mib": 75.98,
+          "program_o_bytes": null,
+          "program_o_mib": null,
+          "producer_emlf_bytes": null,
+          "producer_emlf_mib": null,
+          "emlf_cold_dir_bytes": null,
+          "emlf_cold_dir_mib": null
+        },
+        "rts_allocated": {
+          "emlf_bytes": 194724593072,
+          "emlf_gib": 181.351,
+          "ghc_bytes": 192452664176,
+          "ghc_gib": 179.236,
+          "emlf_max_live_mib": 372.58,
+          "ghc_max_live_mib": 325.92
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 445.7212,
+          "cpu_s": 445.5678,
+          "user_s": 430.6213,
+          "system_s": 14.9465,
+          "ratio_over_ghc_wall": 3.6038,
+          "ratio_over_hosted_wall": 3.2978,
+          "setup_wall_s": 200.4385,
+          "peak_rss_bytes": 2853470208,
+          "peak_rss_mib": 2721.28,
+          "sampled_process_tree_peak_rss_mib": 3659.66,
+          "binary_bytes": 18202560,
+          "binary_mib": 17.36,
+          "llvm_bytes": 93612655,
+          "llvm_mib": 89.28,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": null,
+          "cold_dir_mib": null,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 50767442704,
+            "observed_allocated_gib": 47.281,
+            "collection_count": 216,
+            "complete_collection_seconds": 89.4995,
+            "world_stopped_seconds": 86.9858,
+            "peak_heap_mib": 2400.12,
             "stream_count": 11,
             "compiler_stream_count": 10,
             "manager_stream_count": 1
