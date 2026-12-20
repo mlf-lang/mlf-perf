@@ -1,4 +1,10 @@
 {
+  "0f0c4993b374e1efd171b746ea25f2eed39dc227": {
+    "reason": "GHC O2 producer build.py failed on 0f0c4993b374e1efd171b746ea25f2eed39dc227",
+    "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/50690366087",
+    "timestamp_utc": "2026-12-20T22:52:45.423556+00:00",
+    "trigger": "schedule"
+  },
   "2a7bf58ba5502e383f142c9ea61a8272e43cf83f": {
     "reason": "GHC O2 producer build.py failed on 2a7bf58ba5502e383f142c9ea61a8272e43cf83f",
     "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/50519726973",
