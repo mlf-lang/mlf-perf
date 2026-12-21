@@ -36,6 +36,7 @@ SERIES_CONFIG: dict[str, dict[str, Any]] = {
     "llvm": {
         "series": "llvm",
         "event_type": "mlf-main-push",
+        "source_workflow": ".github/workflows/frozen-build-benchmark.yml",
         "jsonl_rel": Path("data/history.jsonl"),
         "skipped_rel": Path("data/backfill-skipped.json"),
         "pages_rel": Path("docs/data/history.json"),
@@ -46,6 +47,7 @@ SERIES_CONFIG: dict[str, dict[str, Any]] = {
     "mlf-ncg": {
         "series": "mlf-ncg",
         "event_type": "mlf-main-push-ncg",
+        "source_workflow": ".github/workflows/frozen-build-benchmark-ncg.yml",
         "jsonl_rel": Path("data/history-ncg.jsonl"),
         "skipped_rel": None,
         "pages_rel": Path("docs/data/history-ncg.json"),
@@ -1027,7 +1029,7 @@ def main(argv: list[str] | None = None) -> int:
         if (not re.fullmatch("[a-f0-9]{40}", sha) or report.get("head_sha") != sha
                 or not re.fullmatch("[1-9][0-9]*", args.run_id) or "matrix" not in report
                 or str(run["id"]) != args.run_id or run["head_sha"] != sha
-                or run["path"] != ".github/workflows/frozen-build-benchmark.yml"
+                or run.get("path") != cfg["source_workflow"]
                 or run["event"] != "push" or run["head_branch"] != "main"
                 or (run["status"], run["conclusion"]) not in (("in_progress", None), ("completed", "success"))):
             raise ValueError("Invalid main dispatch provenance")
