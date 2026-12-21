@@ -51,10 +51,10 @@ The repository keeps historical LLVM trends and direct-native `mlf-ncg` trends s
 isolated across events, validation, storage, and dashboard views (two independent views
 in v1; no cross-host wall overlay):
 
-| Series | Event action | JSONL | Pages JSON | Schema |
-| --- | --- | --- | --- | --- |
-| `llvm` (default) | `mlf-main-push` | `data/history.jsonl` | `docs/data/history.json` | `mlf-perf-history-v1` |
-| `mlf-ncg` | `mlf-main-push-ncg` | `data/history-ncg.jsonl` | `docs/data/history-ncg.json` | `mlf-perf-history-ncg-v1` |
+| Series | Event action | Source workflow | JSONL | Pages JSON | Schema |
+| --- | --- | --- | --- | --- | --- |
+| `llvm` (default) | `mlf-main-push` | `.github/workflows/frozen-build-benchmark.yml` | `data/history.jsonl` | `docs/data/history.json` | `mlf-perf-history-v1` |
+| `mlf-ncg` | `mlf-main-push-ncg` | `.github/workflows/frozen-build-benchmark-ncg.yml` | `data/history-ncg.jsonl` | `docs/data/history-ncg.json` | `mlf-perf-history-ncg-v1` |
 
 - `mlf-main-push` stays LLVM-only and rejects any explicit non-LLVM axis, external NCG
   tool metadata, `source-to-object` stage, or split `objects` artifact. Legacy axis-less

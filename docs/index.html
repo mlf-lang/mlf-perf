@@ -1076,7 +1076,18 @@
         applyRange();
       } catch (err) {
         if (token !== STATE.loadToken) return;
+        destroyCharts();
         STATE.loading = false;
+        STATE.allEntries = [];
+        dashboard.style.display = 'none';
+        const kpiGrid = document.getElementById('kpi-grid');
+        if (kpiGrid) kpiGrid.innerHTML = '';
+        const runsBody = document.getElementById('runs-tbody');
+        if (runsBody) runsBody.innerHTML = '';
+        const rangeSummary = document.getElementById('range-summary');
+        if (rangeSummary) rangeSummary.textContent = '';
+        const tableCount = document.getElementById('table-count');
+        if (tableCount) tableCount.textContent = '';
         metaUpdated.textContent = '加载失败';
         empty.style.display = 'block';
         empty.textContent = `加载 ${meta.dataLabel} 失败：${err.message}`;

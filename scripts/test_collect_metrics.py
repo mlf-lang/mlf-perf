@@ -365,7 +365,9 @@ class CollectTest(unittest.TestCase):
             original = snapshot()
             collector.main(args)
             self.assertEqual(snapshot(), original)
-            for fields in ({"id": 1}, {"event": "pull_request"}, {"path": "ci.yml"}, {"head_branch": "test"},
+            for fields in ({"id": 1}, {"event": "pull_request"}, {"path": "ci.yml"},
+                           {"path": ".github/workflows/frozen-build-benchmark-ncg.yml"},
+                           {"head_branch": "test"},
                            {"head_sha": "a" * 40}, {"status": "completed", "conclusion": "failure"}):
                 source.write_text(json.dumps({**run, **fields}))
                 with self.assertRaises(ValueError):
@@ -458,7 +460,7 @@ class CollectTest(unittest.TestCase):
             source = Path(tmp) / "ncg-run.json"
             run = dict(id=9001, head_sha=sha, event="push", head_branch="main",
                        created_at="2026-12-12T00:00:00Z", updated_at="2026-12-12T00:10:00Z",
-                       path=".github/workflows/frozen-build-benchmark.yml", status="completed", conclusion="success")
+                       path=".github/workflows/frozen-build-benchmark-ncg.yml", status="completed", conclusion="success")
             source.write_text(json.dumps(run))
             args = [
                 "--series", "mlf-ncg", "--perf-repo", str(perf), "--mlf-repo", tmp,
@@ -525,7 +527,7 @@ class CollectTest(unittest.TestCase):
                 "client_payload": {"sha": sha, "run_id": "9002", "report": llvm_report},
             }))
             llvm_source = Path(tmp) / "llvm-run.json"
-            llvm_source.write_text(json.dumps({**run, "id": 9002}))
+            llvm_source.write_text(json.dumps({**run, "id": 9002, "path": ".github/workflows/frozen-build-benchmark.yml"}))
             self.assertEqual(collector.main([
                 "--series", "llvm", "--perf-repo", str(perf), "--mlf-repo", tmp,
                 "--dispatch-event", str(llvm_event), "--dispatch-action", "mlf-main-push",
@@ -612,7 +614,7 @@ class CollectTest(unittest.TestCase):
             source.write_text(json.dumps({
                 "id": run_id, "head_sha": sha, "event": "push", "head_branch": "main",
                 "created_at": "2026-12-21T00:00:00Z", "updated_at": "2026-12-21T00:10:00Z",
-                "path": ".github/workflows/frozen-build-benchmark.yml",
+                "path": ".github/workflows/frozen-build-benchmark-ncg.yml",
                 "status": "completed", "conclusion": "success",
             }))
             with patch.object(collector.subprocess, "run"), patch.object(collector, "git_show_field", return_value=None):
@@ -836,10 +838,28 @@ class CollectTest(unittest.TestCase):
             sha = "f" * 40
             run = dict(id=77, head_sha=sha, event="push", head_branch="main",
                        created_at="2026-12-12T00:00:00Z", updated_at="2026-12-12T00:10:00Z",
-                       path=".github/workflows/frozen-build-benchmark.yml", status="completed", conclusion="success")
+                       path=".github/workflows/frozen-build-benchmark-ncg.yml", status="completed", conclusion="success")
             source.write_text(json.dumps(run))
             base = ["--perf-repo", tmp, "--mlf-repo", tmp, "--dispatch-event", str(event), "--source-run", str(source)]
             with patch.object(collector.subprocess, "run"):
+                # Bidirectional cross-workflow-path and missing-path rejection.
+                event.write_text(json.dumps({"action": "mlf-main-push-ncg", "client_payload": {"sha": sha, "run_id": 77, "report": sample_ncg_report()}}))
+                for bad_run in (
+                    {**run, "path": ".github/workflows/frozen-build-benchmark.yml"},
+                    {k: v for k, v in run.items() if k != "path"},
+                ):
+                    source.write_text(json.dumps(bad_run))
+                    with self.assertRaisesRegex(ValueError, "Invalid main dispatch provenance"):
+                        collector.main([*base, "--series", "mlf-ncg", "--dispatch-action", "mlf-main-push-ncg"])
+                event.write_text(json.dumps({"action": "mlf-main-push", "client_payload": {"sha": sha, "run_id": 77, "report": sample_modern_llvm_report()}}))
+                for bad_run in (
+                    {**run, "path": ".github/workflows/frozen-build-benchmark-ncg.yml"},
+                    {k: v for k, v in run.items() if k != "path"},
+                ):
+                    source.write_text(json.dumps(bad_run))
+                    with self.assertRaisesRegex(ValueError, "Invalid main dispatch provenance"):
+                        collector.main([*base, "--series", "llvm", "--dispatch-action", "mlf-main-push"])
+                source.write_text(json.dumps(run))
                 # Missing action
                 event.write_text(json.dumps({"client_payload": {"sha": sha, "run_id": 77, "report": sample_ncg_report()}}))
                 with self.assertRaises(ValueError):

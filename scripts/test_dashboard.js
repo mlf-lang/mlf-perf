@@ -47,6 +47,7 @@ const makeButtons = (items, initial) => items.map(value => {
 const seriesButtons = makeButtons(['llvm', 'mlf-ncg'], 'llvm');
 const rangeButtons = makeButtons(['20', '50', 'all'], '20');
 let fetchImpl = async url => mockResponses[url];
+let failNextChart = false;
 const context = {
   document: {
     querySelectorAll: sel => {
@@ -61,7 +62,13 @@ const context = {
     return fetchImpl(url);
   },
   Chart: class {
-    constructor(id, config) { charts[id] = config; }
+    constructor(id, config) {
+      if (failNextChart) {
+        failNextChart = false;
+        throw new Error('chart render failure');
+      }
+      charts[id] = config;
+    }
     destroy() {}
   },
 };
@@ -235,6 +242,34 @@ ready.then(async () => {
   assert.equal(elements.get('dashboard').style.display, 'block');
   assert.equal(elements.get('empty-state').style.display, 'none');
   assert.equal(charts['chart-size'].data.datasets[3].label, 'Hosted fused program.ll (MiB)');
+
+  // 5. Render exception after renderKPIs clears and hides stale KPI/table panels.
+  assert.ok(elements.get('kpi-grid').innerHTML.length > 0);
+  assert.ok(elements.get('runs-tbody').innerHTML.length > 0);
+  mockResponses['./data/history-ncg.json'] = {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      schema: 'mlf-perf-history-ncg-v1',
+      backend: 'mlf-ncg',
+      updated_at: '2026-12-21T00:05:00Z',
+      entries: [ncgEntry],
+    }),
+  };
+  failNextChart = true;
+  seriesButtons[1].click();
+  await flush();
+  assert.equal(elements.get('dashboard').style.display, 'none');
+  assert.equal(elements.get('kpi-grid').innerHTML, '');
+  assert.equal(elements.get('runs-tbody').innerHTML, '');
+  assert.equal(elements.get('range-summary').textContent, '');
+  assert.equal(elements.get('table-count').textContent, '');
+  assert.equal(elements.get('meta-updated').textContent, '加载失败');
+  assert.equal(elements.get('empty-state').style.display, 'block');
+  assert.match(elements.get('empty-state').textContent, /chart render failure/);
+  rangeButtons[1].click();
+  assert.equal(elements.get('kpi-grid').innerHTML, '');
+  assert.equal(elements.get('runs-tbody').innerHTML, '');
   console.log('Dashboard preserves legacy series, gaps, loading guards, and isolated mlf-ncg toggle.');
 }).catch(err => {
   console.error(err);
