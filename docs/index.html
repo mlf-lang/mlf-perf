@@ -370,10 +370,14 @@
         </p>
       </div>
       <div class="header-meta">
+        <div class="range-group" role="group" aria-label="后端曲线切换">
+          <button class="range-btn series-btn active" data-series="llvm">LLVM (历史基线)</button>
+          <button class="range-btn series-btn" data-series="mlf-ncg">mlf-ncg (Direct Native)</button>
+        </div>
         <div class="header-links">
           <a href="https://github.com/mlf-lang/mlf" target="_blank" rel="noopener">mlf-lang/mlf ↗</a>
           <a href="https://github.com/mlf-lang/mlf-perf" target="_blank" rel="noopener">mlf-lang/mlf-perf ↗</a>
-          <a href="./data/history.json" target="_blank" rel="noopener">history.json ↗</a>
+          <a id="data-json-link" href="./data/history.json" target="_blank" rel="noopener">history.json ↗</a>
         </div>
         <div id="meta-updated">正在加载基准数据…</div>
       </div>
@@ -494,9 +498,61 @@
 
   <script>
     const STATE = {
+      series: 'llvm',
       allEntries: [],
       range: '20',
       charts: {},
+      loadToken: 0,
+      loading: false,
+    };
+
+    const SERIES_META = {
+      llvm: {
+        dataUrl: './data/history.json',
+        linkText: 'history.json ↗',
+        dataLabel: 'docs/data/history.json',
+        emptyHtml: '当前还没有基准运行记录。请等待每小时定时任务或手动触发 <code>Frozen Build Performance Benchmark</code> workflow。',
+        hostedArtifactLabel: 'Hosted fused program.ll (MiB)',
+        hostedArtifactRead: e => e.metrics.artifact_size.program_ll_mib,
+        nativeArtifactLabel: 'Native split LLVM IR (MiB)',
+        nativeArtifactRead: e => e.metrics.native?.llvm_mib ?? null,
+        wallBreakdown(e) {
+          const w = e.metrics.wall_time;
+          return `Hosted fused 生成 IR / 编译 / 链接 (s) ${[w.emlf_frontend_s, w.emlf_llvm_obj_s, w.emlf_link_s].map(v => fmtNum(v)).join(' / ')}`;
+        },
+        sizeExtraLines(e) {
+          const a = e.metrics.artifact_size;
+          const n = e.metrics.native;
+          const lines = [];
+          if (a.program_o_mib != null) lines.push(`  Hosted program.o:  ${fmtNum(a.program_o_mib, 2, ' MiB')}`);
+          if (a.producer_emlf_mib != null) lines.push(`  Producer emlf:     ${fmtNum(a.producer_emlf_mib, 2, ' MiB')}`);
+          if (n?.cold_dir_mib != null) lines.push(`  Native cold dir:   ${fmtNum(n.cold_dir_mib, 1, ' MiB')}`);
+          return lines;
+        },
+      },
+      'mlf-ncg': {
+        dataUrl: './data/history-ncg.json',
+        linkText: 'history-ncg.json ↗',
+        dataLabel: 'docs/data/history-ncg.json',
+        emptyHtml: '当前还没有 <code>mlf-ncg</code> 基准记录。请手动触发 <code>Frozen Build Performance Benchmark</code>（<code>backend=mlf-ncg</code>）或等待 <code>mlf-main-push-ncg</code> 派发。',
+        hostedArtifactLabel: 'Hosted fused program.o (MiB)',
+        hostedArtifactRead: e => e.metrics.artifact_size.program_o_mib,
+        nativeArtifactLabel: 'Native split objects (MiB)',
+        nativeArtifactRead: e => e.metrics.native?.objects_mib ?? null,
+        wallBreakdown(e) {
+          const w = e.metrics.wall_time;
+          return `Hosted fused 直接编译 / 链接 (s) ${[w.emlf_ncg_obj_s, w.emlf_link_s].map(v => fmtNum(v)).join(' / ')}`;
+        },
+        sizeExtraLines(e) {
+          const a = e.metrics.artifact_size;
+          const n = e.metrics.native;
+          const lines = [];
+          if (n?.objects_file_count != null) lines.push(`  Native object files: ${n.objects_file_count}`);
+          if (a.producer_emlf_mib != null) lines.push(`  Producer emlf:       ${fmtNum(a.producer_emlf_mib, 2, ' MiB')}`);
+          if (n?.cold_dir_mib != null) lines.push(`  Native cold dir:     ${fmtNum(n.cold_dir_mib, 1, ' MiB')}`);
+          return lines;
+        },
+      },
     };
 
     const COLORS = {
@@ -681,13 +737,21 @@
 
     function mountChart(id, config) {
       if (STATE.charts[id]) {
-        STATE.charts[id].destroy();
+        STATE.charts[id].destroy?.();
       }
       const ctx = document.getElementById(id).getContext('2d');
       STATE.charts[id] = new Chart(ctx, config);
     }
 
+    function destroyCharts() {
+      for (const id of Object.keys(STATE.charts)) {
+        STATE.charts[id]?.destroy?.();
+        delete STATE.charts[id];
+      }
+    }
+
     function renderCharts(entries) {
+      const meta = SERIES_META[STATE.series] || SERIES_META.llvm;
       const labels = entries.map(e => e.commit_short);
       const ptRadius = entries.length <= 25 ? 4 : 2.5;
 
@@ -706,9 +770,8 @@
       }
 
       plot('chart-wall', SERIES, (e, key) => lane(e, key).wall_s, 's', e => {
-        const w = e.metrics.wall_time;
         const lines = [
-          `Hosted fused 生成 IR / 编译 / 链接 (s) ${[w.emlf_frontend_s, w.emlf_llvm_obj_s, w.emlf_link_s].map(v => fmtNum(v)).join(' / ')}`,
+          meta.wallBreakdown(e),
           `Native 准备耗时（不计入） ${fmtNum(e.metrics.native?.setup_wall_s, 2, ' s')}`,
         ];
         for (const [key, label] of SERIES) {
@@ -763,8 +826,8 @@
               pointRadius: ptRadius,
             },
             {
-              label: 'Hosted fused program.ll (MiB)',
-              data: entries.map(e => e.metrics.artifact_size.program_ll_mib),
+              label: meta.hostedArtifactLabel,
+              data: entries.map(meta.hostedArtifactRead),
               borderColor: COLORS.ll,
               borderDash: [5, 4],
               fill: false,
@@ -772,8 +835,8 @@
               pointRadius: ptRadius,
             },
             {
-              label: 'Native split LLVM IR (MiB)',
-              data: entries.map(e => e.metrics.native?.llvm_mib ?? null),
+              label: meta.nativeArtifactLabel,
+              data: entries.map(meta.nativeArtifactRead),
               borderColor: COLORS.nativeLl,
               borderDash: [2, 3],
               fill: false,
@@ -784,15 +847,7 @@
         },
         options: commonChartOptions(
           entries,
-          (e) => {
-            const a = e.metrics.artifact_size;
-            const n = e.metrics.native;
-            const lines = [];
-            if (a.program_o_mib != null) lines.push(`  Hosted program.o:  ${fmtNum(a.program_o_mib, 2, ' MiB')}`);
-            if (a.producer_emlf_mib != null) lines.push(`  Producer emlf:     ${fmtNum(a.producer_emlf_mib, 2, ' MiB')}`);
-            if (n?.cold_dir_mib != null) lines.push(`  Native cold dir:   ${fmtNum(n.cold_dir_mib, 1, ' MiB')}`);
-            return lines;
-          },
+          e => meta.sizeExtraLines(e),
           {
             y: { ticks: { color: COLORS.tick, callback: v => `${v} MiB` }, grid: { color: COLORS.grid } },
           }
@@ -932,6 +987,7 @@
     }
 
     function applyRange() {
+      if (STATE.loading || !STATE.allEntries.length) return;
       const all = STATE.allEntries;
       const slice = STATE.range === 'all' ? all : all.slice(-Number(STATE.range));
       const completeCount = all.filter(e => SERIES.every(([key]) => lane(e, key).wall_s != null)).length;
@@ -941,20 +997,61 @@
       renderTable(slice);
     }
 
-    document.querySelectorAll('.range-btn').forEach(btn => {
+    document.querySelectorAll('.range-btn:not(.series-btn)').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+        document.querySelectorAll('.range-btn:not(.series-btn)').forEach(b => b.classList?.remove?.('active'));
+        btn.classList?.add?.('active');
         STATE.range = btn.dataset.range;
         applyRange();
       });
     });
 
-    async function init() {
+    document.querySelectorAll('.series-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        loadSeries(btn.dataset.series);
+      });
+    });
+
+    async function loadSeries(seriesKey) {
+      const key = Object.prototype.hasOwnProperty.call(SERIES_META, seriesKey) ? seriesKey : 'llvm';
+      const meta = SERIES_META[key];
+      const token = ++STATE.loadToken;
+      STATE.series = key;
+      STATE.loading = true;
+      STATE.allEntries = [];
+
+      document.querySelectorAll('.series-btn').forEach(b => {
+        b.classList?.toggle?.('active', b.dataset?.series === key);
+      });
+      const jsonLink = document.getElementById('data-json-link');
+      if (jsonLink) {
+        jsonLink.href = meta.dataUrl;
+        jsonLink.textContent = meta.linkText;
+      }
+
+      const empty = document.getElementById('empty-state');
+      const dashboard = document.getElementById('dashboard');
+      const metaUpdated = document.getElementById('meta-updated');
+      destroyCharts();
+      dashboard.style.display = 'none';
+      metaUpdated.textContent = '正在加载基准数据…';
+
       try {
-        const res = await fetch('./data/history.json', { cache: 'no-cache' });
+        const res = await fetch(meta.dataUrl, { cache: 'no-cache' });
+        if (token !== STATE.loadToken) return;
+        if (res.status === 404 && key === 'mlf-ncg') {
+          STATE.loading = false;
+          metaUpdated.textContent = '尚无 mlf-ncg 基准记录';
+          empty.style.display = 'block';
+          empty.innerHTML = meta.emptyHtml;
+          return;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
+        if (token !== STATE.loadToken) return;
+        if (key === 'mlf-ncg' && (data.schema !== 'mlf-perf-history-ncg-v1' || data.backend !== 'mlf-ncg')) {
+          throw new Error('invalid mlf-ncg history schema');
+        }
         const entries = Array.isArray(data.entries) ? data.entries : [];
 
         const updatedText = data.updated_at ? `最近更新：${fmtDateShort(data.updated_at)} UTC` : '尚无基准记录';
@@ -962,27 +1059,31 @@
           ? ` · Frozen 源码: ${entries[entries.length - 1].frozen_commit.slice(0, 7)}`
           : '';
         const skipInfo = data.skipped_count ? ` · 已跳过不兼容历史提交 ${data.skipped_count} 个` : '';
-        document.getElementById('meta-updated').textContent = updatedText + latestFrozen + skipInfo;
+        metaUpdated.textContent = updatedText + latestFrozen + skipInfo;
 
         if (entries.length === 0) {
-          const empty = document.getElementById('empty-state');
+          STATE.loading = false;
           empty.style.display = 'block';
-          empty.innerHTML = '当前还没有基准运行记录。请等待每小时定时任务或手动触发 <code>Frozen Build Performance Benchmark</code> workflow。';
+          empty.innerHTML = meta.emptyHtml;
           return;
         }
 
+        empty.style.display = 'none';
+        STATE.loading = false;
         STATE.allEntries = entries;
-        document.getElementById('dashboard').style.display = 'block';
+        dashboard.style.display = 'block';
         renderKPIs(entries);
         applyRange();
       } catch (err) {
-        const empty = document.getElementById('empty-state');
+        if (token !== STATE.loadToken) return;
+        STATE.loading = false;
+        metaUpdated.textContent = '加载失败';
         empty.style.display = 'block';
-        empty.textContent = `加载 docs/data/history.json 失败：${err.message}`;
+        empty.textContent = `加载 ${meta.dataLabel} 失败：${err.message}`;
       }
     }
 
-    init();
+    loadSeries('llvm');
   </script>
 </body>
 </html>

@@ -6,6 +6,7 @@ on:
     paths:
       - 'docs/index.html'
       - 'docs/data/history.json'
+      - 'docs/data/history-ncg.json'
   workflow_dispatch:
 
 permissions:

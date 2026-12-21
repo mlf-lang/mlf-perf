@@ -56,10 +56,146 @@ def sample_report():
     }
 
 
-def metrics(report):
+def sample_split_projection():
+    return json.loads(collector.CONFIG.read_text(encoding="utf-8"))["split_projection"]
+
+
+def sample_non_matrix_llvm_report(*, include_native=False):
+    ghc = {
+        "passed": True, "status": "passed", "jobs": 1, "cpu_pinned": 0,
+        "sampled_process_tree_peak_rss_bytes": 2097152,
+        "wall_seconds": 100, "cpu_seconds": 99, "peak_rss_bytes": 1048576,
+        "rts": {"bytes_allocated": 123}, "artifacts": {"emlf": {"bytes": 1024}},
+        "stages": [{"name": "ghc-o2-cold", "wall_seconds": 100}],
+    }
+    hosted = {
+        **ghc, "commit_sha": "f" * 40, "reused_groups": 0, "fresh_groups": 7031,
+        "producer_sha256": "a" * 64, "endpoint": "crate-plan-v1", "wall_seconds": 80,
+        "output_backend": "llvm", "ncg": None,
+        "stages": [
+            {"name": "cold-b-head:source-to-llvm", "wall_seconds": 78},
+            {"name": "cold-b-head:llvm-to-object", "wall_seconds": 1},
+            {"name": "cold-b-head:native-link", "wall_seconds": 1},
+        ],
+        "artifacts": {"emlf": {"bytes": 1024}, "program_ll": {"bytes": 4096}, "program_o": {"bytes": 1024}},
+        "cold_dir_bytes": 5678,
+    }
+    report = {
+        "schema": "frozen-build-report-v1", "mode": "trend", "complete": True,
+        "evaluation": {"passed": True}, "timestamp_utc": "2026-12-12T00:00:00Z",
+        "head_sha": "f" * 40,
+        "host": {"os": "linux", "machine": "x86_64", "scheduling": "linux-affinity", "cpu_pinned": 0},
+        # Real benchmark.py omits output_backend on head_producer in non-matrix mode.
+        "head_producer": {"ghc_version": "9.14.1", "emlf_bytes": 1234},
+        "frozen_source": json.loads(collector.CONFIG.read_text())["frozen_source"],
+        "cold_build_a_ghc": ghc, "cold_build_head_hosted_mlf": hosted,
+    }
+    if include_native:
+        report["native_producer"] = {
+            "setup_wall_seconds": 76, "seed_backend": "llvm", "output_backend": "llvm",
+            "ncg": None, "seed_ncg": None,
+        }
+        report["cold_build_head_native_mlf"] = {
+            **ghc, "commit_sha": "f" * 40, "reused_groups": 0, "fresh_groups": 7031,
+            "producer_sha256": "b" * 64, "endpoint": "production-split-native-v1", "wall_seconds": 240,
+            "output_backend": "llvm", "ncg": None,
+            "stages": [{"name": "native-cold-build", "wall_seconds": 240}],
+            "artifacts": {"emlf": {"bytes": 1024}, "llvm": {"bytes": 8192, "count": 10}},
+            "cold_dir_bytes": 6789,
+        }
+    return report
+
+
+def sample_modern_llvm_report():
+    report = sample_report()
+    report["host"] = {"os": "linux", "machine": "x86_64", "scheduling": "linux-affinity", "cpu_pinned": 0}
+    report["head_producer"]["output_backend"] = "llvm"
+    report["head_producer"]["ncg"] = None
+    report["native_producer"]["seed_backend"] = "llvm"
+    report["native_producer"]["output_backend"] = "llvm"
+    report["native_producer"]["ncg"] = None
+    report["native_producer"]["seed_ncg"] = None
+    head = report["matrix"]["rounds"][0]["head"]
+    for lane_key, lane_run in head.items():
+        lane_run["output_backend"] = "llvm"
+        lane_run["ncg"] = None
+        if lane_key.endswith("_fused"):
+            lane_run["artifacts"] = {"emlf": {"bytes": 1024}, "program_ll": {"bytes": 4096}, "program_o": {"bytes": 1024}}
+        else:
+            lane_run["artifacts"] = {"emlf": {"bytes": 1024}, "llvm": {"bytes": 8192, "count": 10}}
+    report["cold_build_head_hosted_mlf"] = head["hosted_fused"]
+    report["cold_build_head_native_mlf"] = head["native_split"]
+    return report
+
+
+def sample_ncg_report(*, compact=True):
+    ghc = {
+        "passed": True, "status": "passed", "jobs": 1, "cpu_pinned": 0,
+        "sampled_process_tree_peak_rss_bytes": 2097152,
+        "wall_seconds": 100, "cpu_seconds": 99, "peak_rss_bytes": 1048576,
+        "rts": {"bytes_allocated": 123}, "artifacts": {"emlf": {"bytes": 1024}},
+        "stages": [{"name": "ghc-o2-cold", "wall_seconds": 100}],
+    }
+    proj = sample_split_projection()
+
+    def run(endpoint, producer, wall, label):
+        if endpoint.startswith("production-split"):
+            name = "hosted-cold-build" if producer == "a" else "native-cold-build"
+            stages = [{"name": name, "wall_seconds": wall}]
+            artifacts = {
+                "emlf": {"bytes": 2048},
+                "objects": {"bytes": 16384, "count": 10},
+            }
+            extra = {} if compact else {"split_projection": proj}
+        else:
+            stages = [
+                {"name": f"{label}:source-to-object", "wall_seconds": wall - 1},
+                {"name": f"{label}:native-link", "wall_seconds": 1},
+            ]
+            artifacts = {
+                "emlf": {"bytes": 2048},
+                "program_o": {"bytes": 4096},
+            }
+            extra = {}
+        return {
+            **ghc, **extra, "commit_sha": "f" * 40, "reused_groups": 0, "fresh_groups": 7031,
+            "producer_sha256": producer * 64, "endpoint": endpoint, "wall_seconds": wall,
+            "runtime_sha256": "c" * 64, "output_backend": "mlf-ncg", "ncg": None,
+            "stages": stages, "artifacts": artifacts, "cold_dir_bytes": 5678,
+        }
+
+    head = {
+        "hosted_fused": run("crate-plan-v1", "a", 50, "cold-b-head"),
+        "hosted_split": run("production-split-hosted-v1", "a", 90, "cold-d-head"),
+        "native_fused": run("crate-plan-native-v1", "b", 60, "cold-e-head"),
+        "native_split": run("production-split-native-v1", "b", 110, "cold-c-head"),
+    }
+    report = {
+        "schema": "frozen-build-report-v1", "mode": "trend", "complete": True,
+        "evaluation": {"passed": True}, "timestamp_utc": "2026-12-12T00:05:00Z",
+        "head_sha": "f" * 40,
+        "host": {"os": "linux", "machine": "x86_64", "scheduling": "linux-affinity", "cpu_pinned": 0},
+        "head_producer": {"ghc_version": "9.14.1", "emlf_bytes": 1234, "output_backend": "mlf-ncg"},
+        "native_producer": {"setup_wall_seconds": 76, "seed_backend": "mlf-ncg", "output_backend": "mlf-ncg"},
+        "frozen_source": json.loads(collector.CONFIG.read_text())["frozen_source"],
+        "cold_build_a_ghc": ghc, "cold_build_head_hosted_mlf": head["hosted_fused"],
+        "cold_build_head_native_mlf": head["native_split"],
+        "matrix": {
+            "schema": "frozen-matrix-v1", "repeats": 1,
+            "rounds": [{"head": head, "ghc": ghc, "order": [
+                "ghc", "head.hosted_fused", "head.native_split", "head.hosted_split", "head.native_fused",
+            ]}],
+        },
+    }
+    if compact:
+        report["split_projection"] = proj
+    return report
+
+
+def metrics(report, *, series="llvm", from_dispatch=False):
     return collector.build_entry(
         report, benchmark_dir=None, producer_dir=None, mlf_repo=None,
-        trigger="test", run_id="", run_url="",
+        trigger="test", run_id="", run_url="", series=series, from_dispatch=from_dispatch,
     )["metrics"]
 
 
@@ -206,14 +342,14 @@ class CollectTest(unittest.TestCase):
             event = Path(tmp) / "event.json"
             report = sample_report()
             payload = {"sha": report["head_sha"], "run_id": "4321", "report": report}
-            event.write_text(json.dumps({"client_payload": payload}))
+            event.write_text(json.dumps({"action": "mlf-main-push", "client_payload": payload}))
             source = Path(tmp) / "run.json"
             run = dict(id=4321, head_sha=payload["sha"], event="push", head_branch="main",
                        created_at="2026-12-11T23:59:00Z", updated_at="2026-12-12T00:01:00Z",
                        path=".github/workflows/frozen-build-benchmark.yml", status="in_progress", conclusion=None)
             source.write_text(json.dumps(run))
             args = ["--perf-repo", tmp, "--mlf-repo", tmp, "--dispatch-event", str(event),
-                    "--source-run", str(source)]
+                    "--dispatch-action", "mlf-main-push", "--source-run", str(source)]
             self.assertEqual(collector.main(args), 0)
             git.assert_called_once_with(["git", "-C", tmp, "merge-base", "--is-ancestor", payload["sha"], "HEAD"],
                                         check=True)
@@ -236,7 +372,7 @@ class CollectTest(unittest.TestCase):
                     collector.main(args)
             source.write_text(json.dumps({**run, "status": "completed", "conclusion": "success"}))
             for key, value in (("sha", "d" * 40), ("run_id", 0)):
-                event.write_text(json.dumps({"client_payload": {**payload, key: value}}))
+                event.write_text(json.dumps({"action": "mlf-main-push", "client_payload": {**payload, key: value}}))
                 with self.assertRaises(ValueError):
                     collector.main(args)
             for change in (lambda r: r.update(timestamp_utc="bad"),
@@ -245,7 +381,7 @@ class CollectTest(unittest.TestCase):
                            lambda r: r["cold_build_a_ghc"]["stages"][0].update(wall_seconds=float("inf"))):
                 bad = sample_report()
                 change(bad)
-                event.write_text(json.dumps({"client_payload": {**payload, "report": bad}}))
+                event.write_text(json.dumps({"action": "mlf-main-push", "client_payload": {**payload, "report": bad}}))
                 with self.assertRaises(ValueError):
                     collector.main(args)
             local = ["--perf-repo", tmp, "--report", str(event), "--expected-sha", payload["sha"]]
@@ -267,6 +403,471 @@ class CollectTest(unittest.TestCase):
         self.assertTrue(keep("41", "2026-12-12T01:30:00Z"))
         self.assertTrue(keep("43", "2026-12-12T00:30:00Z"))
         self.assertFalse(keep("43", "2026-12-12T01:30:00Z"))
+
+    def test_published_ncg_history_matches_collector_order(self):
+        root = Path(__file__).resolve().parents[1]
+        rows = collector.load_jsonl(root / "data/history-ncg.jsonl")
+        published = json.loads((root / "docs/data/history-ncg.json").read_text(encoding="utf-8"))
+        self.assertEqual(published["schema"], "mlf-perf-history-ncg-v1")
+        self.assertEqual(published["backend"], "mlf-ncg")
+        self.assertEqual(published["count"], len(rows))
+        self.assertEqual(rows, sorted(rows, key=collector.sort_key))
+        self.assertEqual(published["entries"], rows)
+
+    def test_llvm_accepts_modern_program_o_and_ncg_commit_message(self):
+        modern = sample_modern_llvm_report()
+        entry = collector.build_entry(
+            modern, benchmark_dir=None, producer_dir=None, mlf_repo=None,
+            trigger="repository_dispatch", run_id="1", run_url=collector.SOURCE_RUN + "1",
+            commit_message="Enable mlf-ncg cross-target check while keeping llvm default",
+            series="llvm", from_dispatch=True,
+        )
+        self.assertEqual(entry["metrics"]["artifact_size"]["program_o_bytes"], 1024)
+        self.assertEqual(entry["metrics"]["artifact_size"]["program_ll_bytes"], 4096)
+        self.assertEqual(entry["metrics"]["native"]["llvm_bytes"], 8192)
+        self.assertEqual(entry["metrics"]["native"]["llvm_file_count"], 10)
+        self.assertIn("mlf-ncg", entry["commit_message"])
+
+    @patch.object(collector, "git_show_field", return_value=None)
+    @patch.object(collector.subprocess, "run")
+    def test_ncg_dispatch_isolates_llvm_files_and_supports_same_sha_dual_storage(self, git, _show):
+        import hashlib
+        import shutil
+
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            perf = Path(tmp) / "perf"
+            (perf / "data").mkdir(parents=True)
+            (perf / "docs" / "data").mkdir(parents=True)
+            llvm_files = [
+                perf / "data/history.jsonl",
+                perf / "docs/data/history.json",
+                perf / "data/backfill-skipped.json",
+            ]
+            for rel in ("data/history.jsonl", "docs/data/history.json", "data/backfill-skipped.json"):
+                shutil.copy2(root / rel, perf / rel)
+            before_hashes = {str(p.relative_to(perf)): hashlib.sha256(p.read_bytes()).hexdigest() for p in llvm_files}
+
+            ncg_report = sample_ncg_report(compact=True)
+            sha = ncg_report["head_sha"]
+            event = Path(tmp) / "ncg-event.json"
+            event.write_text(json.dumps({
+                "action": "mlf-main-push-ncg",
+                "client_payload": {"sha": sha, "run_id": "9001", "report": ncg_report},
+            }))
+            source = Path(tmp) / "ncg-run.json"
+            run = dict(id=9001, head_sha=sha, event="push", head_branch="main",
+                       created_at="2026-12-12T00:00:00Z", updated_at="2026-12-12T00:10:00Z",
+                       path=".github/workflows/frozen-build-benchmark.yml", status="completed", conclusion="success")
+            source.write_text(json.dumps(run))
+            args = [
+                "--series", "mlf-ncg", "--perf-repo", str(perf), "--mlf-repo", tmp,
+                "--dispatch-event", str(event), "--dispatch-action", "mlf-main-push-ncg",
+                "--source-run", str(source),
+            ]
+            self.assertEqual(collector.main(args), 0)
+            self.assertEqual(git.call_args_list, [
+                unittest.mock.call(["git", "-C", tmp, "merge-base", "--is-ancestor", sha, "HEAD"], check=True),
+                unittest.mock.call(
+                    ["git", "-C", tmp, "merge-base", "--is-ancestor", collector.NCG_FLOOR_COMMIT, sha],
+                    check=True,
+                ),
+            ])
+            after_hashes = {str(p.relative_to(perf)): hashlib.sha256(p.read_bytes()).hexdigest() for p in llvm_files}
+            self.assertEqual(after_hashes, before_hashes)
+            self.assertFalse((perf / "data/backfill-skipped-ncg.json").exists())
+
+            ncg_rows = collector.load_jsonl(perf / "data/history-ncg.jsonl")
+            self.assertEqual(len(ncg_rows), 1)
+            ncg_entry = ncg_rows[0]
+            self.assertEqual(ncg_entry["backend"], "mlf-ncg")
+            self.assertEqual(ncg_entry["seed_backend"], "mlf-ncg")
+            self.assertEqual(ncg_entry["output_backend"], "mlf-ncg")
+            self.assertEqual(ncg_entry["metrics"]["wall_time"]["emlf_ncg_obj_s"], 49.0)
+            self.assertEqual(ncg_entry["metrics"]["wall_time"]["emlf_link_s"], 1.0)
+            self.assertIsNone(ncg_entry["metrics"]["wall_time"]["emlf_frontend_s"])
+            self.assertIsNone(ncg_entry["metrics"]["wall_time"]["emlf_llvm_obj_s"])
+            self.assertIsNone(ncg_entry["metrics"]["artifact_size"]["program_ll_bytes"])
+            self.assertEqual(ncg_entry["metrics"]["artifact_size"]["program_o_bytes"], 4096)
+            self.assertIsNone(ncg_entry["metrics"]["native"]["llvm_bytes"])
+            self.assertEqual(ncg_entry["metrics"]["native"]["objects_bytes"], 16384)
+            self.assertEqual(ncg_entry["metrics"]["native"]["objects_file_count"], 10)
+            self.assertEqual(ncg_entry["metrics"]["matrix"]["backend"], "mlf-ncg")
+            ncg_pages = json.loads((perf / "docs/data/history-ncg.json").read_text())
+            self.assertEqual(ncg_pages["schema"], "mlf-perf-history-ncg-v1")
+            self.assertEqual(ncg_pages["backend"], "mlf-ncg")
+            self.assertEqual(ncg_pages["entries"], ncg_rows)
+
+            # Idempotent duplicate replay leaves NCG files byte-identical.
+            ncg_jsonl_bytes = (perf / "data/history-ncg.jsonl").read_bytes()
+            ncg_pages_bytes = (perf / "docs/data/history-ncg.json").read_bytes()
+            self.assertEqual(collector.main(args), 0)
+            self.assertEqual((perf / "data/history-ncg.jsonl").read_bytes(), ncg_jsonl_bytes)
+            self.assertEqual((perf / "docs/data/history-ncg.json").read_bytes(), ncg_pages_bytes)
+
+            # Same-run conflict rejected.
+            bad_ncg = sample_ncg_report(compact=True)
+            bad_ncg["matrix"]["rounds"][0]["head"]["hosted_fused"]["wall_seconds"] = 51
+            bad_ncg["matrix"]["rounds"][0]["head"]["hosted_fused"]["stages"][0]["wall_seconds"] = 50
+            bad_ncg["cold_build_head_hosted_mlf"] = bad_ncg["matrix"]["rounds"][0]["head"]["hosted_fused"]
+            event.write_text(json.dumps({
+                "action": "mlf-main-push-ncg",
+                "client_payload": {"sha": sha, "run_id": "9001", "report": bad_ncg},
+            }))
+            with self.assertRaises(ValueError):
+                collector.main(args)
+
+            # Dual storage: storing LLVM for the exact same commit_sha leaves NCG untouched.
+            llvm_report = sample_modern_llvm_report()
+            llvm_event = Path(tmp) / "llvm-event.json"
+            llvm_event.write_text(json.dumps({
+                "action": "mlf-main-push",
+                "client_payload": {"sha": sha, "run_id": "9002", "report": llvm_report},
+            }))
+            llvm_source = Path(tmp) / "llvm-run.json"
+            llvm_source.write_text(json.dumps({**run, "id": 9002}))
+            self.assertEqual(collector.main([
+                "--series", "llvm", "--perf-repo", str(perf), "--mlf-repo", tmp,
+                "--dispatch-event", str(llvm_event), "--dispatch-action", "mlf-main-push",
+                "--source-run", str(llvm_source),
+            ]), 0)
+            self.assertEqual((perf / "data/history-ncg.jsonl").read_bytes(), ncg_jsonl_bytes)
+            self.assertEqual((perf / "docs/data/history-ncg.json").read_bytes(), ncg_pages_bytes)
+            llvm_shas = {row["commit_sha"] for row in collector.load_jsonl(perf / "data/history.jsonl")}
+            self.assertIn(sha, llvm_shas)
+
+            # Full local report without top-level split_projection (split lanes carry it).
+            local_ncg = sample_ncg_report(compact=False)
+            local_ncg["head_sha"] = "e" * 40
+            for lane in local_ncg["matrix"]["rounds"][0]["head"].values():
+                lane["commit_sha"] = "e" * 40
+            local_path = Path(tmp) / "local-ncg.json"
+            local_path.write_text(json.dumps(local_ncg))
+            # Local persistence requires --mlf-repo for floor and main ancestry verification.
+            with self.assertRaises(ValueError):
+                collector.main([
+                    "--series", "mlf-ncg", "--perf-repo", str(perf),
+                    "--report", str(local_path), "--expected-sha", "e" * 40,
+                ])
+            self.assertEqual(collector.main([
+                "--series", "mlf-ncg", "--perf-repo", str(perf), "--mlf-repo", tmp,
+                "--main-ref", "e" * 40,
+                "--report", str(local_path), "--expected-sha", "e" * 40,
+            ]), 0)
+            self.assertEqual(len(collector.load_jsonl(perf / "data/history-ncg.jsonl")), 2)
+
+            # Same-SHA benchmark_dir check: NCG does not overwrite program_o_bytes with None.
+            entry_with_dir = collector.build_entry(
+                local_ncg, benchmark_dir=Path(tmp), producer_dir=None, mlf_repo=None,
+                trigger="workflow_dispatch", run_id="", run_url="", series="mlf-ncg",
+            )
+            self.assertEqual(entry_with_dir["metrics"]["artifact_size"]["program_o_bytes"], 4096)
+            self.assertEqual(entry_with_dir["metrics"]["native"]["cold_dir_bytes"], 5678)
+
+    def test_non_matrix_llvm_compatibility_and_no_matrix_downgrade(self):
+        # Real non-matrix A+B (include_native=false) and A+B+C omit head_producer.output_backend.
+        ab = sample_non_matrix_llvm_report(include_native=False)
+        ab_metrics = metrics(ab, series="llvm")
+        self.assertEqual(ab_metrics["wall_time"]["emlf_s"], 80)
+        self.assertIsNone(ab_metrics["native"])
+        self.assertEqual(ab_metrics["artifact_size"]["program_ll_bytes"], 4096)
+        self.assertEqual(ab_metrics["artifact_size"]["program_o_bytes"], 1024)
+
+        abc = sample_non_matrix_llvm_report(include_native=True)
+        abc_metrics = metrics(abc, series="llvm")
+        self.assertEqual(abc_metrics["native"]["wall_s"], 240)
+        self.assertEqual(abc_metrics["native"]["llvm_file_count"], 10)
+
+        # Resampling an existing matrix SHA with modern non-matrix A+B succeeds without downgrading.
+        with tempfile.TemporaryDirectory() as tmp:
+            matrix_path = Path(tmp) / "matrix.json"
+            ab_path = Path(tmp) / "ab.json"
+            matrix_report = sample_modern_llvm_report()
+            matrix_path.write_text(json.dumps(matrix_report))
+            ab_path.write_text(json.dumps(ab))
+            self.assertEqual(collector.main([
+                "--series", "llvm", "--perf-repo", tmp,
+                "--report", str(matrix_path), "--expected-sha", matrix_report["head_sha"],
+            ]), 0)
+            before = (Path(tmp) / "data/history.jsonl").read_bytes()
+            self.assertEqual(collector.main([
+                "--series", "llvm", "--perf-repo", tmp,
+                "--report", str(ab_path), "--expected-sha", ab["head_sha"],
+            ]), 0)
+            self.assertEqual((Path(tmp) / "data/history.jsonl").read_bytes(), before)
+
+    def test_canonical_ncg_compact_fixture_under_budget_and_ingests(self):
+        fixture_path = Path(__file__).resolve().parent / "fixtures/mlf-main-push-ncg-sample.json"
+        event = json.loads(fixture_path.read_text(encoding="utf-8"))
+        compact_body = json.dumps(
+            {"event_type": event["action"], "client_payload": event["client_payload"]},
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        self.assertLess(len(compact_body.encode("utf-8")), 65535)
+        sha = event["client_payload"]["sha"]
+        run_id = int(event["client_payload"]["run_id"])
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source-run.json"
+            source.write_text(json.dumps({
+                "id": run_id, "head_sha": sha, "event": "push", "head_branch": "main",
+                "created_at": "2026-12-21T00:00:00Z", "updated_at": "2026-12-21T00:10:00Z",
+                "path": ".github/workflows/frozen-build-benchmark.yml",
+                "status": "completed", "conclusion": "success",
+            }))
+            with patch.object(collector.subprocess, "run"), patch.object(collector, "git_show_field", return_value=None):
+                self.assertEqual(collector.main([
+                    "--series", "mlf-ncg", "--perf-repo", tmp, "--mlf-repo", tmp,
+                    "--dispatch-event", str(fixture_path), "--dispatch-action", "mlf-main-push-ncg",
+                    "--source-run", str(source),
+                ]), 0)
+            entry, = collector.load_jsonl(Path(tmp) / "data/history-ncg.jsonl")
+            self.assertEqual(entry["commit_sha"], sha)
+            self.assertEqual(entry["metrics"]["native"]["objects_file_count"], 10)
+
+    def test_local_ncg_import_requires_floor_and_main_ancestry(self):
+        import subprocess as sp
+
+        def git(repo, *args):
+            return sp.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+        def commit(repo, name, content, msg):
+            (repo / name).write_text(content, encoding="utf-8")
+            git(repo, "add", name)
+            git(repo, "commit", "-m", msg)
+            return git(repo, "rev-parse", "HEAD")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mlf = Path(tmp) / "mlf"
+            perf = Path(tmp) / "perf"
+            mlf.mkdir()
+            perf.mkdir()
+            git(mlf, "init", "-b", "main")
+            git(mlf, "config", "user.name", "Test")
+            git(mlf, "config", "user.email", "test@example.com")
+            pre_floor = commit(mlf, "f.txt", "0\n", "pre floor")
+            floor = commit(mlf, "f.txt", "1\n", "floor")
+            target = commit(mlf, "f.txt", "2\n", "target")
+            main_sha = commit(mlf, "f.txt", "3\n", "main tip")
+            git(mlf, "checkout", "-b", "side", floor)
+            side = commit(mlf, "side.txt", "s\n", "off main")
+
+            def write_report(sha):
+                rep = sample_ncg_report(compact=False)
+                rep["head_sha"] = sha
+                for lane in rep["matrix"]["rounds"][0]["head"].values():
+                    lane["commit_sha"] = sha
+                p = Path(tmp) / f"{sha[:8]}.json"
+                p.write_text(json.dumps(rep))
+                return p
+
+            # Valid target checked out detached: allowed with explicit main_sha upper bound.
+            git(mlf, "checkout", "--detach", target)
+            target_report = write_report(target)
+            with self.assertRaises(ValueError):
+                collector.main([
+                    "--series", "mlf-ncg", "--perf-repo", str(perf),
+                    "--report", str(target_report), "--expected-sha", target,
+                ])
+            self.assertEqual(collector.main([
+                "--series", "mlf-ncg", "--perf-repo", str(perf), "--mlf-repo", str(mlf),
+                "--ncg-floor-commit", floor, "--main-ref", main_sha,
+                "--report", str(target_report), "--expected-sha", target,
+            ]), 0)
+
+            # Pre-floor rejected.
+            pre_report = write_report(pre_floor)
+            with self.assertRaises(sp.CalledProcessError):
+                collector.main([
+                    "--series", "mlf-ncg", "--perf-repo", str(perf), "--mlf-repo", str(mlf),
+                    "--ncg-floor-commit", floor, "--main-ref", main_sha,
+                    "--report", str(pre_report), "--expected-sha", pre_floor,
+                ])
+
+            # Off-main side branch rejected even when HEAD is checked out at side.
+            git(mlf, "checkout", "--detach", side)
+            side_report = write_report(side)
+            with self.assertRaises(sp.CalledProcessError):
+                collector.main([
+                    "--series", "mlf-ncg", "--perf-repo", str(perf), "--mlf-repo", str(mlf),
+                    "--ncg-floor-commit", floor, "--main-ref", main_sha,
+                    "--report", str(side_report), "--expected-sha", side,
+                ])
+
+    def test_bidirectional_cross_event_and_semantic_rejection(self):
+        import subprocess as sp
+
+        # Cross-series direct validation.
+        with self.assertRaises(ValueError):
+            metrics(sample_ncg_report(compact=True), series="llvm", from_dispatch=True)
+        with self.assertRaises(ValueError):
+            metrics(sample_report(), series="mlf-ncg", from_dispatch=True)
+        with self.assertRaises(ValueError):
+            metrics(sample_modern_llvm_report(), series="mlf-ncg", from_dispatch=True)
+
+        # Negative LLVM cases (partial axes, external NCG, relabeled NCG stages/artifacts, Darwin).
+        llvm_mutations = [
+            lambda r: r.update(backend_matrix_requested=True),
+            lambda r: r.update(backend_matrix={}),
+            lambda r: r.update(backend="mlf-ncg"),
+            lambda r: r.update(seed_backend="mlf-ncg"),
+            lambda r: r["head_producer"].update(seed_backend="mlf-ncg"),
+            lambda r: r["cold_build_a_ghc"].update(output_backend="mlf-ncg"),
+            lambda r: r["head_producer"].update(ncg={"path": "/tmp/ncg", "sha256": "0" * 64}),
+            lambda r: r["native_producer"].update(seed_ncg={"path": "/tmp/ncg", "sha256": "0" * 64}),
+            lambda r: r["head_producer"].pop("output_backend"),
+            lambda r: r["native_producer"].pop("seed_backend"),
+            lambda r: r["native_producer"].update(seed_backend="mlf-ncg"),
+            lambda r: r["native_producer"].update(output_backend="cpp-ncg"),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_fused"].update(output_backend="mlf-ncg"),
+            lambda r: r["matrix"]["rounds"][0]["head"]["hosted_fused"].update(
+                stages=[{"name": "cold-b-head:source-to-object", "wall_seconds": 79},
+                        {"name": "cold-b-head:native-link", "wall_seconds": 1}]),
+            lambda r: r["matrix"]["rounds"][0]["head"]["hosted_fused"]["artifacts"].pop("program_ll"),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_split"]["artifacts"].update(
+                objects={"bytes": 100, "count": 1}),
+            lambda r: r["host"].update(os="darwin"),
+            lambda r: r["host"].update(machine="arm64"),
+            lambda r: r["host"].update(scheduling="system"),
+            lambda r: r["host"].update(cpu_model="M4"),
+        ]
+        for idx, mutate in enumerate(llvm_mutations):
+            bad = sample_modern_llvm_report()
+            mutate(bad)
+            with self.assertRaises(ValueError, msg=f"llvm mutation {idx} should fail"):
+                metrics(bad, series="llvm", from_dispatch=True)
+
+        # Stripped/axis-less LLVM with stray backend field, NCG stages, or split objects must still fail LLVM.
+        for mutate in (
+            lambda r: r.update(output_backend="mlf-ncg"),
+            lambda r: r["matrix"]["rounds"][0]["head"]["hosted_fused"].update(
+                stages=[{"name": "test:source-to-object", "wall_seconds": 79},
+                        {"name": "test:native-link", "wall_seconds": 1}]),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_split"]["artifacts"].update(
+                objects={"bytes": 100, "count": 1}),
+        ):
+            bad = sample_report()
+            mutate(bad)
+            with self.assertRaises(ValueError):
+                metrics(bad, series="llvm")
+
+        def flip_one_hex(digest):
+            return ("0" if digest[0] != "0" else "1") + digest[1:]
+
+        # Negative NCG cases.
+        ncg_mutations = [
+            lambda r: r.update(backend_matrix_requested=True),
+            lambda r: r.update(backend_matrix={}),
+            lambda r: r["host"].pop("os"),
+            lambda r: r["host"].update(os="darwin"),
+            lambda r: r["host"].update(machine="arm64"),
+            lambda r: r["host"].update(scheduling="system"),
+            lambda r: r["host"].update(cpu_model="Intel"),
+            lambda r: r["host"].update(cpu_pinned=True),
+            lambda r: r["head_producer"].pop("output_backend"),
+            lambda r: r["head_producer"].update(output_backend="llvm"),
+            lambda r: r["head_producer"].update(ncg={"path": "/tmp/x", "sha256": "0" * 64}),
+            lambda r: r["native_producer"].pop("seed_backend"),
+            lambda r: r["native_producer"].update(seed_backend="llvm"),
+            lambda r: r["native_producer"].update(output_backend="cpp-ncg"),
+            lambda r: r["native_producer"].update(seed_ncg={"path": "/tmp/x", "sha256": "0" * 64}),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_fused"].update(output_backend="llvm"),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_fused"].update(seed_backend="llvm"),
+            lambda r: r["matrix"]["rounds"][0]["head"]["hosted_fused"].update(
+                stages=[{"name": "cold-b-head:source-to-llvm", "wall_seconds": 48},
+                        {"name": "cold-b-head:llvm-to-object", "wall_seconds": 1},
+                        {"name": "cold-b-head:native-link", "wall_seconds": 1}]),
+            lambda r: r["matrix"]["rounds"][0]["head"]["hosted_fused"]["artifacts"].update(
+                program_ll={"bytes": 100}),
+            lambda r: r["matrix"]["rounds"][0]["head"]["hosted_fused"]["artifacts"].pop("program_o"),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_split"]["artifacts"].update(
+                llvm={"bytes": 100, "count": 1}),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_split"]["artifacts"].pop("objects"),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_split"]["artifacts"]["objects"].update(count=0),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_split"]["artifacts"]["objects"].update(count=1),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_split"]["artifacts"]["objects"].update(count=9),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_split"]["artifacts"]["objects"].update(count=11),
+            lambda r: r["matrix"]["rounds"][0]["head"]["hosted_split"]["artifacts"]["objects"].update(count=1),
+            lambda r: r["matrix"]["rounds"][0]["head"]["hosted_split"]["artifacts"].pop("objects"),
+            lambda r: r["matrix"]["rounds"][0]["head"].pop("native_fused"),
+            lambda r: r["matrix"]["rounds"][0]["head"]["native_fused"].update(status="failed", passed=False),
+            lambda r: r.pop("split_projection"),
+            lambda r: r["split_projection"].update(profile="other"),
+            lambda r: r["split_projection"].update(manifest_sha256="bad"),
+            lambda r: r["split_projection"].update(
+                source_manifest_sha256=flip_one_hex(r["split_projection"]["source_manifest_sha256"])),
+            lambda r: r["split_projection"].update(
+                unmodified_manifest_sha256=flip_one_hex(r["split_projection"]["unmodified_manifest_sha256"])),
+            lambda r: r["split_projection"].update(
+                manifest_sha256=flip_one_hex(r["split_projection"]["manifest_sha256"])),
+            lambda r: r["split_projection"].update(
+                manifests_sha256=flip_one_hex(r["split_projection"]["manifests_sha256"])),
+            lambda r: r["split_projection"].update(
+                workload_sha256=flip_one_hex(r["split_projection"]["workload_sha256"])),
+        ]
+        for idx, mutate in enumerate(ncg_mutations):
+            bad = sample_ncg_report(compact=True)
+            mutate(bad)
+            bad["cold_build_head_hosted_mlf"] = bad["matrix"]["rounds"][0]["head"].get("hosted_fused", bad["cold_build_head_hosted_mlf"])
+            bad["cold_build_head_native_mlf"] = bad["matrix"]["rounds"][0]["head"].get("native_split", bad["cold_build_head_native_mlf"])
+            with self.assertRaises(ValueError, msg=f"ncg mutation {idx} should fail"):
+                metrics(bad, series="mlf-ncg", from_dispatch=True)
+
+        # Local NCG report must have valid authoritative split_projection on both split lanes.
+        local_both_missing = sample_ncg_report(compact=False)
+        local_both_missing["split_projection"] = sample_split_projection()
+        for k in ("hosted_split", "native_split"):
+            local_both_missing["matrix"]["rounds"][0]["head"][k].pop("split_projection")
+        with self.assertRaises(ValueError):
+            metrics(local_both_missing, series="mlf-ncg", from_dispatch=False)
+
+        local_both_wrong = sample_ncg_report(compact=False)
+        tampered = sample_split_projection()
+        tampered["workload_sha256"] = flip_one_hex(tampered["workload_sha256"])
+        for k in ("hosted_split", "native_split"):
+            local_both_wrong["matrix"]["rounds"][0]["head"][k]["split_projection"] = dict(tampered)
+        with self.assertRaises(ValueError):
+            metrics(local_both_wrong, series="mlf-ncg", from_dispatch=False)
+
+        # CLI-level checks: action mismatch, SHA-only dispatch, --record-skip, pre-floor ancestry.
+        with tempfile.TemporaryDirectory() as tmp:
+            event = Path(tmp) / "event.json"
+            source = Path(tmp) / "run.json"
+            sha = "f" * 40
+            run = dict(id=77, head_sha=sha, event="push", head_branch="main",
+                       created_at="2026-12-12T00:00:00Z", updated_at="2026-12-12T00:10:00Z",
+                       path=".github/workflows/frozen-build-benchmark.yml", status="completed", conclusion="success")
+            source.write_text(json.dumps(run))
+            base = ["--perf-repo", tmp, "--mlf-repo", tmp, "--dispatch-event", str(event), "--source-run", str(source)]
+            with patch.object(collector.subprocess, "run"):
+                # Missing action
+                event.write_text(json.dumps({"client_payload": {"sha": sha, "run_id": 77, "report": sample_ncg_report()}}))
+                with self.assertRaises(ValueError):
+                    collector.main([*base, "--series", "mlf-ncg"])
+                # Mismatched action vs series
+                event.write_text(json.dumps({"action": "mlf-main-push", "client_payload": {"sha": sha, "run_id": 77, "report": sample_ncg_report()}}))
+                with self.assertRaises(ValueError):
+                    collector.main([*base, "--series", "mlf-ncg"])
+                event.write_text(json.dumps({"action": "mlf-main-push-ncg", "client_payload": {"sha": sha, "run_id": 77, "report": sample_ncg_report()}}))
+                with self.assertRaises(ValueError):
+                    collector.main([*base, "--series", "llvm"])
+                with self.assertRaises(ValueError):
+                    collector.main([*base, "--series", "mlf-ncg", "--dispatch-action", "mlf-main-push"])
+                # SHA-only rejected on mlf-main-push-ncg
+                event.write_text(json.dumps({"action": "mlf-main-push-ncg", "client_payload": {"sha": sha}}))
+                with self.assertRaises(ValueError):
+                    collector.main([*base, "--series", "mlf-ncg"])
+                # --record-skip rejected on mlf-ncg
+                with self.assertRaises(ValueError):
+                    collector.main(["--perf-repo", tmp, "--series", "mlf-ncg", "--record-skip", "--skip-sha", sha])
+            # Pre-floor ancestry failure propagated
+            event.write_text(json.dumps({"action": "mlf-main-push-ncg", "client_payload": {"sha": sha, "run_id": 77, "report": sample_ncg_report()}}))
+            def fail_floor(cmd, check):
+                if collector.NCG_FLOOR_COMMIT in cmd:
+                    raise sp.CalledProcessError(1, cmd)
+            with patch.object(collector.subprocess, "run", side_effect=fail_floor):
+                with self.assertRaises(sp.CalledProcessError):
+                    collector.main([*base, "--series", "mlf-ncg"])
 
 
 if __name__ == "__main__":

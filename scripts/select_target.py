@@ -5,8 +5,38 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import subprocess
 from typing import Any
+
+from collect_metrics import NCG_FLOOR_COMMIT, get_series_config
+
+
+def resolve_commit_sha(mlf_repo: Path, ref: str) -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(mlf_repo), "rev-parse", "--verify", f"{ref}^{{commit}}"],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        raise ValueError(f"Could not resolve commit ref {ref!r}: {proc.stderr.strip()}")
+    sha = proc.stdout.strip()
+    if not re.fullmatch("[0-9a-f]{40}", sha):
+        raise ValueError(f"Resolved ref {ref!r} is not a full commit SHA: {sha!r}")
+    return sha
+
+
+def is_ancestor(mlf_repo: Path, ancestor: str, descendant: str) -> bool:
+    proc = subprocess.run(
+        ["git", "-C", str(mlf_repo), "merge-base", "--is-ancestor", ancestor, descendant],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode == 0:
+        return True
+    if proc.returncode == 1:
+        return False
+    raise ValueError(f"git merge-base failed for {ancestor} -> {descendant}: {proc.stderr.strip()}")
 
 
 def load_history_by_sha(path: Path) -> dict[str, dict[str, Any]]:
@@ -76,8 +106,37 @@ def select_target(
     perf_repo: Path,
     stop_commit: str,
     native_floor_commit: str,
+    series: str = "llvm",
+    ncg_floor_commit: str = NCG_FLOOR_COMMIT,
 ) -> dict[str, Any]:
+    get_series_config(series)
     ref_clean = input_ref.strip()
+    if series == "mlf-ncg":
+        if event_name != "workflow_dispatch":
+            raise ValueError(
+                f"mlf-ncg target selection only supports workflow_dispatch (got {event_name!r})"
+            )
+        if not include_native:
+            raise ValueError("mlf-ncg requires include_native=true")
+        if ref_clean in ("", "auto", "backfill"):
+            raise ValueError("mlf-ncg requires an explicit commit or branch ref; auto/backfill is disabled")
+        resolved_sha = resolve_commit_sha(mlf_repo, ref_clean)
+        floor_sha = resolve_commit_sha(mlf_repo, ncg_floor_commit)
+        if not is_ancestor(mlf_repo, floor_sha, resolved_sha):
+            raise ValueError(
+                f"mlf-ncg target {resolved_sha} is not a descendant of floor commit {floor_sha}"
+            )
+        if not is_ancestor(mlf_repo, resolved_sha, "HEAD"):
+            raise ValueError(f"mlf-ncg target {resolved_sha} is not an ancestor of main HEAD")
+        return {
+            "should_run": True,
+            "target_ref": resolved_sha,
+            "is_backfill": False,
+            "try_native": True,
+            "remaining_count": 0,
+            "reason": f"explicit mlf-ncg workflow_dispatch ref={ref_clean} resolved={resolved_sha}",
+        }
+
     if event_name == "workflow_dispatch" and ref_clean not in ("", "auto", "backfill"):
         return {
             "should_run": True,
@@ -189,6 +248,17 @@ def main(argv: list[str] | None = None) -> int:
         default="5030b7bd",
         help="Oldest commit prefix expected to support build_native_seed.py",
     )
+    parser.add_argument(
+        "--series",
+        choices=("llvm", "mlf-ncg"),
+        default="llvm",
+        help="Target benchmark series",
+    )
+    parser.add_argument(
+        "--ncg-floor-commit",
+        default=NCG_FLOOR_COMMIT,
+        help="Oldest commit eligible for mlf-ncg manual runs",
+    )
     parser.add_argument("--github-output", type=Path, default=None)
     args = parser.parse_args(argv)
 
@@ -202,6 +272,8 @@ def main(argv: list[str] | None = None) -> int:
         perf_repo=args.perf_repo,
         stop_commit=args.stop_commit,
         native_floor_commit=args.native_floor_commit,
+        series=args.series,
+        ncg_floor_commit=args.ncg_floor_commit,
     )
 
     if args.github_output is not None:
