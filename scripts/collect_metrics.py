@@ -20,15 +20,49 @@ MIB = 1024 * 1024
 GIB = 1024 * 1024 * 1024
 CONFIG = Path(__file__).resolve().parents[1] / "harness/tools/performance/frozen-build/config.json"
 SOURCE_RUN = "https://github.com/mlf-lang/mlf/actions/runs/"
+NCG_FLOOR_COMMIT = "4532101ed9df62e2b172a64098992edb3a3a33d2"
 TREND_ORDER = ["ghc", "head.hosted_fused", "head.native_split", "head.hosted_split", "head.native_fused"]
-FUSED_STAGES = ["source-to-llvm", "llvm-to-object", "native-link"]
+FUSED_STAGES_LLVM = ["source-to-llvm", "llvm-to-object", "native-link"]
+FUSED_STAGES_NCG = ["source-to-object", "native-link"]
+FUSED_STAGES = FUSED_STAGES_LLVM
 STAGES = {
     "ghc": ["ghc-o2-cold"],
-    "hosted_fused": FUSED_STAGES,
-    "native_fused": FUSED_STAGES,
+    "hosted_fused": FUSED_STAGES_LLVM,
+    "native_fused": FUSED_STAGES_LLVM,
     "hosted_split": ["hosted-cold-build"],
     "native_split": ["native-cold-build"],
 }
+SERIES_CONFIG: dict[str, dict[str, Any]] = {
+    "llvm": {
+        "series": "llvm",
+        "event_type": "mlf-main-push",
+        "jsonl_rel": Path("data/history.jsonl"),
+        "skipped_rel": Path("data/backfill-skipped.json"),
+        "pages_rel": Path("docs/data/history.json"),
+        "schema": "mlf-perf-history-v1",
+        "allow_skip": True,
+        "fused_stages": FUSED_STAGES_LLVM,
+    },
+    "mlf-ncg": {
+        "series": "mlf-ncg",
+        "event_type": "mlf-main-push-ncg",
+        "jsonl_rel": Path("data/history-ncg.jsonl"),
+        "skipped_rel": None,
+        "pages_rel": Path("docs/data/history-ncg.json"),
+        "schema": "mlf-perf-history-ncg-v1",
+        "allow_skip": False,
+        "fused_stages": FUSED_STAGES_NCG,
+    },
+}
+SEMANTIC_BACKEND_KEYS = ("backend", "seed_backend", "output_backend")
+EXPLICIT_AXIS_KEYS = ("output_backend", "seed_backend", "ncg", "seed_ncg", "backend")
+SPLIT_PROJECTION_DIGEST_FIELDS = (
+    "source_manifest_sha256",
+    "unmodified_manifest_sha256",
+    "manifest_sha256",
+    "manifests_sha256",
+    "workload_sha256",
+)
 ENDPOINTS = {
     "hosted_fused": "crate-plan-v1",
     "hosted_split": "production-split-hosted-v1",
@@ -41,6 +75,281 @@ PAIRS = {
     "fused_native_over_hosted": ("native_fused", "hosted_fused"),
     "split_native_over_hosted": ("native_split", "hosted_split"),
 }
+
+
+def get_series_config(series: str) -> dict[str, Any]:
+    cfg = SERIES_CONFIG.get(series)
+    if cfg is None:
+        raise ValueError(f"Unsupported benchmark series: {series!r}")
+    return cfg
+
+
+def stages_for(series: str) -> dict[str, list[str]]:
+    fused = get_series_config(series)["fused_stages"]
+    return {
+        "ghc": ["ghc-o2-cold"],
+        "hosted_fused": fused,
+        "native_fused": fused,
+        "hosted_split": ["hosted-cold-build"],
+        "native_split": ["native-cold-build"],
+    }
+
+
+def _is_sha256(value: Any) -> bool:
+    return isinstance(value, str) and bool(re.fullmatch("[a-f0-9]{64}", value))
+
+
+def _artifact_positive(artifacts: Any, key: str, *, need_count: bool = False) -> bool:
+    if not isinstance(artifacts, dict):
+        return False
+    art = artifacts.get(key)
+    if not isinstance(art, dict):
+        return False
+    size = art.get("bytes")
+    if type(size) is not int or size <= 0:
+        return False
+    if need_count:
+        count = art.get("count")
+        if type(count) is not int or count <= 0:
+            return False
+    return True
+
+
+def _stage_suffixes(run: dict[str, Any], *, fused: bool) -> list[str]:
+    stages = run.get("stages")
+    if not isinstance(stages, list):
+        return []
+    out: list[str] = []
+    for stage in stages:
+        if not isinstance(stage, dict) or not isinstance(stage.get("name"), str):
+            return []
+        name = stage["name"]
+        out.append(name.rsplit(":", 1)[-1] if fused else name)
+    return out
+
+
+def _valid_split_projection(proj: Any) -> bool:
+    if not isinstance(proj, dict):
+        return False
+    if proj.get("schema") != "frozen-split-projection-v2" or proj.get("profile") != "compact-gc":
+        return False
+    return all(_is_sha256(proj.get(field)) for field in SPLIT_PROJECTION_DIGEST_FIELDS)
+
+
+def _check_common_host(host: Any, *, require_explicit_linux: bool) -> None:
+    if not isinstance(host, dict):
+        raise ValueError("Invalid or missing host metadata")
+    if "cpu_model" in host:
+        raise ValueError("Host metadata contains disallowed cpu_model field")
+    platform = host.get("platform")
+    if isinstance(platform, str) and any(tag in platform.lower() for tag in ("darwin", "macos")):
+        raise ValueError("Only Linux host reports are accepted")
+    if require_explicit_linux:
+        if host.get("os") != "linux" or host.get("machine") != "x86_64" or host.get("scheduling") != "linux-affinity":
+            raise ValueError("mlf-ncg requires explicit Linux x86_64 linux-affinity host metadata")
+        cpu = host.get("cpu_pinned")
+        if type(cpu) is not int or cpu < 0:
+            raise ValueError("mlf-ncg requires non-negative integer host.cpu_pinned")
+    else:
+        if "os" in host and host["os"] != "linux":
+            raise ValueError("Only Linux host.os is accepted")
+        if "scheduling" in host and host["scheduling"] != "linux-affinity":
+            raise ValueError("Only linux-affinity host.scheduling is accepted")
+        if "machine" in host and host["machine"] != "x86_64":
+            raise ValueError("Only x86_64 host.machine is accepted")
+
+
+def validate_series_report(
+    report: dict[str, Any],
+    series: str,
+    *,
+    from_dispatch: bool = False,
+    config: dict[str, Any] | None = None,
+) -> None:
+    """Validate structured backend, stage, artifact, and host semantics for a series."""
+    get_series_config(series)
+    if config is None:
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    if report.get("backend_matrix_requested") or "backend_matrix" in report:
+        raise ValueError("Backend matrix reports are not accepted for trend series")
+
+    head_prod = report.get("head_producer")
+    native_prod = report.get("native_producer")
+    cold_a = report.get("cold_build_a_ghc")
+    cold_head = report.get("cold_build_head_hosted_mlf")
+    cold_native = report.get("cold_build_head_native_mlf")
+    if not isinstance(head_prod, dict) or not isinstance(cold_head, dict):
+        raise ValueError("Missing head_producer or cold_build_head_hosted_mlf")
+    if native_prod is not None and not isinstance(native_prod, dict):
+        raise ValueError("Invalid native_producer metadata")
+    if cold_native is not None and not isinstance(cold_native, dict):
+        raise ValueError("Invalid cold_build_head_native_mlf metadata")
+
+    matrix = report.get("matrix")
+    has_matrix = "matrix" in report
+    cohort_ghc = None
+    if has_matrix:
+        if (not isinstance(matrix, dict)
+                or not isinstance(matrix.get("rounds"), list)
+                or len(matrix["rounds"]) != 1
+                or not isinstance(matrix["rounds"][0], dict)
+                or not isinstance(matrix["rounds"][0].get("head"), dict)):
+            raise ValueError("Invalid matrix structure")
+        cohort_ghc = matrix["rounds"][0].get("ghc")
+        head_lanes = matrix["rounds"][0]["head"]
+    else:
+        head_lanes = {}
+
+    if "host" in report or has_matrix or series == "mlf-ncg":
+        _check_common_host(report.get("host"), require_explicit_linux=(series == "mlf-ncg"))
+
+    containers: list[tuple[str, dict[str, Any]]] = [
+        ("report", report),
+        ("head_producer", head_prod),
+        ("cold_build_head_hosted_mlf", cold_head),
+    ]
+    if isinstance(cold_a, dict):
+        containers.append(("cold_build_a_ghc", cold_a))
+    if isinstance(native_prod, dict):
+        containers.append(("native_producer", native_prod))
+    if isinstance(cold_native, dict):
+        containers.append(("cold_build_head_native_mlf", cold_native))
+    if isinstance(cohort_ghc, dict):
+        containers.append(("matrix.ghc", cohort_ghc))
+    for lane_key, lane_run in head_lanes.items():
+        if isinstance(lane_run, dict):
+            containers.append((f"matrix.head.{lane_key}", lane_run))
+
+    # Universal check: every semantic backend/tool field present anywhere must match series.
+    for label, obj in containers:
+        if obj.get("ncg") is not None or obj.get("seed_ncg") is not None:
+            raise ValueError(f"{series} series rejects external NCG tool metadata on {label}")
+        for key in SEMANTIC_BACKEND_KEYS:
+            if key in obj and obj[key] != series:
+                raise ValueError(f"{series} series rejects {label}.{key}={obj[key]!r}")
+
+    if series == "llvm":
+        explicit = any(any(k in obj for k in EXPLICIT_AXIS_KEYS) for _, obj in containers)
+        if explicit and has_matrix:
+            if head_prod.get("output_backend") != "llvm":
+                raise ValueError("LLVM matrix series requires head_producer.output_backend == 'llvm'")
+            if (not isinstance(native_prod, dict)
+                    or native_prod.get("seed_backend") != "llvm"
+                    or native_prod.get("output_backend") != "llvm"):
+                raise ValueError("LLVM matrix series requires native_producer seed/output backend == 'llvm'")
+            if cold_head.get("output_backend") != "llvm":
+                raise ValueError("LLVM matrix series requires cold_build_head_hosted_mlf.output_backend == 'llvm'")
+            if cold_native is not None and cold_native.get("output_backend") != "llvm":
+                raise ValueError("LLVM matrix series requires cold_build_head_native_mlf.output_backend == 'llvm'")
+            for lane_key, lane_run in head_lanes.items():
+                if not isinstance(lane_run, dict):
+                    raise ValueError(f"Invalid matrix lane metadata for {lane_key}")
+                if lane_run.get("status") == "passed" and lane_run.get("output_backend") != "llvm":
+                    raise ValueError(f"LLVM matrix series requires {lane_key}.output_backend == 'llvm'")
+        elif explicit:
+            # Non-matrix benchmark.py A+B / A+B+C writes output_backend on runs, not head_producer.
+            if cold_head.get("output_backend") != "llvm":
+                raise ValueError("Modern LLVM A+B run requires cold_build_head_hosted_mlf.output_backend == 'llvm'")
+            if cold_native is not None:
+                if (not isinstance(native_prod, dict)
+                        or native_prod.get("seed_backend") != "llvm"
+                        or native_prod.get("output_backend") != "llvm"
+                        or cold_native.get("output_backend") != "llvm"):
+                    raise ValueError("Modern LLVM A+B+C run requires native producer and split output_backend == 'llvm'")
+
+        def check_llvm_fused(label: str, run: dict[str, Any]) -> None:
+            if run.get("stages") is not None:
+                if _stage_suffixes(run, fused=True) != FUSED_STAGES_LLVM:
+                    raise ValueError(f"LLVM series rejects non-LLVM fused stages on {label}")
+            artifacts = run.get("artifacts") if isinstance(run.get("artifacts"), dict) else {}
+            if "objects" in artifacts:
+                raise ValueError(f"LLVM series rejects split objects artifact on {label}")
+            # Note: LLVM fused runs legitimately contain program_o alongside program_ll.
+            if explicit and not _artifact_positive(artifacts, "program_ll"):
+                raise ValueError(f"Modern LLVM fused run {label} requires positive program_ll artifact")
+
+        def check_llvm_split(label: str, run: dict[str, Any]) -> None:
+            artifacts = run.get("artifacts") if isinstance(run.get("artifacts"), dict) else {}
+            if "objects" in artifacts:
+                raise ValueError(f"LLVM series rejects objects artifact on split lane {label}")
+            if explicit and not _artifact_positive(artifacts, "llvm", need_count=True):
+                raise ValueError(f"Modern LLVM split run {label} requires positive llvm artifact")
+
+        check_llvm_fused("cold_build_head_hosted_mlf", cold_head)
+        if cold_native is not None:
+            check_llvm_split("cold_build_head_native_mlf", cold_native)
+        for lane_key, lane_run in head_lanes.items():
+            if not isinstance(lane_run, dict) or lane_run.get("status") != "passed":
+                continue
+            if lane_key.endswith("_fused"):
+                check_llvm_fused(lane_key, lane_run)
+            elif lane_key.endswith("_split"):
+                check_llvm_split(lane_key, lane_run)
+        return
+
+    # series == "mlf-ncg"
+    expected_proj = config.get("split_projection")
+    if not _valid_split_projection(expected_proj):
+        raise ValueError("Missing or invalid authoritative split_projection in config.json")
+    expected_crates = config["frozen_source"]["crate_count"]
+    if type(expected_crates) is not int or expected_crates <= 0:
+        raise ValueError("Invalid authoritative frozen_source.crate_count in config.json")
+
+    if not has_matrix:
+        raise ValueError("mlf-ncg series requires a full frozen-matrix-v1 report")
+    if not isinstance(native_prod, dict):
+        raise ValueError("mlf-ncg series requires native_producer metadata")
+    if head_prod.get("output_backend") != "mlf-ncg":
+        raise ValueError("mlf-ncg series requires head_producer.output_backend == 'mlf-ncg'")
+    if native_prod.get("seed_backend") != "mlf-ncg" or native_prod.get("output_backend") != "mlf-ncg":
+        raise ValueError("mlf-ncg series requires native_producer seed/output backend == 'mlf-ncg'")
+
+    if head_lanes.keys() != ENDPOINTS.keys():
+        raise ValueError("mlf-ncg series requires all four matrix lanes")
+    for lane_key in ENDPOINTS:
+        lane_run = head_lanes[lane_key]
+        if not isinstance(lane_run, dict):
+            raise ValueError(f"Invalid matrix lane metadata for {lane_key}")
+        if lane_run.get("status") != "passed" or lane_run.get("passed") is not True:
+            raise ValueError(f"mlf-ncg series requires all four lanes to pass ({lane_key})")
+        if lane_run.get("output_backend") != "mlf-ncg":
+            raise ValueError(f"mlf-ncg series requires {lane_key}.output_backend == 'mlf-ncg'")
+        artifacts = lane_run.get("artifacts") if isinstance(lane_run.get("artifacts"), dict) else {}
+        if lane_key.endswith("_fused"):
+            if _stage_suffixes(lane_run, fused=True) != FUSED_STAGES_NCG:
+                raise ValueError(f"mlf-ncg series requires {FUSED_STAGES_NCG} stages on {lane_key}")
+            if (not _artifact_positive(artifacts, "emlf")
+                    or not _artifact_positive(artifacts, "program_o")
+                    or "program_ll" in artifacts
+                    or "llvm" in artifacts
+                    or "objects" in artifacts):
+                raise ValueError(f"mlf-ncg fused lane {lane_key} requires emlf + program_o without LLVM IR")
+        else:
+            expected_stage = ["hosted-cold-build" if lane_key == "hosted_split" else "native-cold-build"]
+            if _stage_suffixes(lane_run, fused=False) != expected_stage:
+                raise ValueError(f"mlf-ncg series requires {expected_stage} stage on {lane_key}")
+            if (not _artifact_positive(artifacts, "emlf")
+                    or not _artifact_positive(artifacts, "objects", need_count=True)
+                    or artifacts["objects"]["count"] != expected_crates
+                    or "llvm" in artifacts
+                    or "program_ll" in artifacts):
+                raise ValueError(
+                    f"mlf-ncg split lane {lane_key} requires emlf + objects (count={expected_crates}) without LLVM IR"
+                )
+
+    if from_dispatch:
+        if report.get("split_projection") != expected_proj:
+            raise ValueError("mlf-ncg dispatch split_projection does not match authoritative frozen config")
+        for split_key in ("hosted_split", "native_split"):
+            lane_proj = head_lanes[split_key].get("split_projection")
+            if lane_proj is not None and lane_proj != expected_proj:
+                raise ValueError(f"mlf-ncg split_projection mismatch on {split_key}")
+    else:
+        if "split_projection" in report and report["split_projection"] != expected_proj:
+            raise ValueError("mlf-ncg top-level split_projection does not match authoritative frozen config")
+        for split_key in ("hosted_split", "native_split"):
+            if head_lanes[split_key].get("split_projection") != expected_proj:
+                raise ValueError(f"mlf-ncg local report {split_key}.split_projection does not match authoritative frozen config")
 
 
 def bytes_to_mib(value: int | None) -> float | None:
@@ -104,6 +413,7 @@ def build_native_metrics(
     ghc_wall_s: float,
     hosted_wall_s: float,
     benchmark_dir: Path | None,
+    series: str = "llvm",
 ) -> dict[str, Any] | None:
     cold_native = report.get("cold_build_head_native_mlf")
     if not isinstance(cold_native, dict):
@@ -114,6 +424,7 @@ def build_native_metrics(
     artifacts = cold_native.get("artifacts") or {}
     emlf_art = artifacts.get("emlf") or {}
     llvm_art = artifacts.get("llvm") or {}
+    objects_art = artifacts.get("objects") or {}
     gc_raw = cold_native.get("gc") or {}
 
     native_wall_s = round(float(cold_native["wall_seconds"]), 4)
@@ -130,15 +441,17 @@ def build_native_metrics(
         cold_c_dir = benchmark_dir / "cold-c-head-native-mlf"
         if native_bin_bytes is None:
             native_bin_bytes = file_size_or_none(cold_c_dir / "products" / "bin" / "emlf")
-        native_cold_dir_bytes = dir_total_bytes_or_none(cold_c_dir)
+        if series == "llvm" or cold_c_dir.is_dir():
+            native_cold_dir_bytes = dir_total_bytes_or_none(cold_c_dir)
 
-    llvm_bytes = llvm_art.get("bytes")
+    llvm_bytes = None if series == "mlf-ncg" else llvm_art.get("bytes")
+    llvm_count = None if series == "mlf-ncg" else llvm_art.get("count")
     peak_rss_bytes = int(cold_native["peak_rss_bytes"])
     sampled_rss_bytes = cold_native.get("sampled_process_tree_peak_rss_bytes")
     obs_alloc_bytes = gc_raw.get("observed_allocated_bytes_at_collections")
     peak_heap_bytes = gc_raw.get("peak_heap_bytes")
 
-    return {
+    result = {
         "passed": bool(cold_native.get("passed", True)),
         "wall_s": native_wall_s,
         "cpu_s": round(float(cold_native["cpu_seconds"]), 4),
@@ -156,7 +469,7 @@ def build_native_metrics(
         "binary_mib": bytes_to_mib(native_bin_bytes),
         "llvm_bytes": llvm_bytes,
         "llvm_mib": bytes_to_mib(llvm_bytes),
-        "llvm_file_count": llvm_art.get("count"),
+        "llvm_file_count": llvm_count,
         "cold_dir_bytes": native_cold_dir_bytes,
         "cold_dir_mib": bytes_to_mib(native_cold_dir_bytes),
         "gc": {
@@ -177,9 +490,15 @@ def build_native_metrics(
             "manager_stream_count": gc_raw.get("manager_stream_count"),
         },
     }
+    if series == "mlf-ncg":
+        objects_bytes = objects_art.get("bytes")
+        result["objects_bytes"] = objects_bytes
+        result["objects_mib"] = bytes_to_mib(objects_bytes)
+        result["objects_file_count"] = objects_art.get("count")
+    return result
 
 
-def check_recorded_stats(report: dict[str, Any]) -> None:
+def check_recorded_stats(report: dict[str, Any], *, series: str = "llvm") -> None:
     """Check optional A/B/C observations before rounding or coercing to int."""
     def check(obj, fields):
         for field in fields.split():
@@ -197,16 +516,23 @@ def check_recorded_stats(report: dict[str, Any]) -> None:
     check(report.get("native_producer"), "setup_wall_seconds")
     for run in (ghc, hosted):
         check(run.get("rts"), "bytes_allocated max_live_bytes")
-    for run, names in ((ghc, ("emlf",)), (hosted, ("emlf", "program_ll", "program_o")), (native, ("emlf", "llvm"))):
+    native_arts = ("emlf", "objects") if series == "mlf-ncg" else ("emlf", "llvm")
+    for run, names in ((ghc, ("emlf",)), (hosted, ("emlf", "program_ll", "program_o")), (native, native_arts)):
         for name in names:
-            check((run.get("artifacts") or {}).get(name), "bytes count" if name == "llvm" else "bytes")
+            check((run.get("artifacts") or {}).get(name), "bytes count" if name in ("llvm", "objects") else "bytes")
+    if series == "mlf-ncg" and "matrix" in report:
+        head = report["matrix"]["rounds"][0]["head"]
+        for lane_key, run in head.items():
+            names = ("emlf", "program_o") if lane_key.endswith("_fused") else ("emlf", "objects")
+            for name in names:
+                check((run.get("artifacts") or {}).get(name), "bytes count" if name == "objects" else "bytes")
     check(hosted, "cold_dir_bytes emlf_peak_rss_bytes")
     check(native, "cold_dir_bytes user_seconds system_seconds")
     check(native.get("gc"), "observed_allocated_bytes_at_collections collection_count peak_heap_bytes "
           "complete_collection_seconds world_stopped_seconds stream_count compiler_stream_count manager_stream_count")
 
 
-def check_measurements(run: dict[str, Any], cpu: int, key: str) -> None:
+def check_measurements(run: dict[str, Any], cpu: int, key: str, *, series: str = "llvm") -> None:
     def positive(x):
         return type(x) in (int, float) and math.isfinite(x) and x > 0
 
@@ -214,7 +540,7 @@ def check_measurements(run: dict[str, Any], cpu: int, key: str) -> None:
     names = [s["name"] for s in stages]
     if key.endswith("_fused"):
         names = [name.rsplit(":", 1)[-1] for name in names]
-    if names != STAGES[key]:
+    if names != stages_for(series)[key]:
         raise ValueError(f"Unexpected build stages for {key}")
     if (run.get("passed") is not True or run.get("status") != "passed"
             or type(run.get("jobs")) is not int or run["jobs"] != 1
@@ -227,7 +553,7 @@ def check_measurements(run: dict[str, Any], cpu: int, key: str) -> None:
         raise ValueError("Invalid matrix measurements")
 
 
-def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
+def build_matrix_metrics(report: dict[str, Any], *, series: str = "llvm") -> dict[str, Any]:
     """Keep one matched round intact. Never source missing legs from other runs."""
     matrix = report["matrix"]
     if (matrix.get("schema") != "frozen-matrix-v1"
@@ -243,7 +569,7 @@ def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
     cpu = report["host"]["cpu_pinned"]
     if type(cpu) is not int or cpu < 0 or ghc.get("reused_modules", 0) != 0:
         raise ValueError("Invalid matrix GHC reference")
-    check_measurements(ghc, cpu, "ghc")
+    check_measurements(ghc, cpu, "ghc", series=series)
 
     lanes = {}
     producers = {}
@@ -258,13 +584,13 @@ def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"Unexpected endpoint for {key}")
         lane = lanes[key] = {"status": status, "endpoint": endpoint}
         if status != "passed":
-            if key in ("hosted_fused", "native_split") or status not in (
+            if series == "mlf-ncg" or key in ("hosted_fused", "native_split") or status not in (
                 "failed", "timeout", "unsupported", "missing"
             ):
                 raise ValueError(f"Unexpected status for {key}: {status}")
             lane["error"] = str(run.get("error") or "")[:300]
             continue
-        check_measurements(run, cpu, key)
+        check_measurements(run, cpu, key, series=series)
         if (run.get("commit_sha") != report["head_sha"] or run.get("runtime_sha256") != runtime
                 or type(run.get("reused_groups")) is not int or run["reused_groups"] != 0
                 or type(run.get("fresh_groups")) is not int or run["fresh_groups"] <= 0):
@@ -287,7 +613,7 @@ def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
         )
     if producers["native"] == producers["hosted"]:
         raise ValueError("Native and hosted producers must be distinct")
-    return {
+    result = {
         "order": cohort["order"],
         "cpu_pinned": cpu,
         "runtime_sha256": runtime,
@@ -299,6 +625,11 @@ def build_matrix_metrics(report: dict[str, Any]) -> dict[str, Any]:
             for key, (a, b) in PAIRS.items()
         },
     }
+    if series == "mlf-ncg":
+        result["backend"] = "mlf-ncg"
+        result["seed_backend"] = "mlf-ncg"
+        result["output_backend"] = "mlf-ncg"
+    return result
 
 
 def build_entry(
@@ -314,11 +645,16 @@ def build_entry(
     commit_message: str | None = None,
     commit_author: str | None = None,
     native_backfill_error: str = "",
+    series: str = "llvm",
+    from_dispatch: bool = False,
 ) -> dict[str, Any]:
+    get_series_config(series)
     if report.get("schema") != "frozen-build-report-v1":
         raise ValueError(f"Unsupported report schema: {report.get('schema')!r}")
     if report.get("complete") is not True:
         raise ValueError(f"Benchmark report is incomplete: error={report.get('error')!r}")
+    if series == "mlf-ncg" and native_backfill_error:
+        raise ValueError("mlf-ncg series does not support native_backfill_error")
 
     head_sha = str(report["head_sha"])
     cold_a = report["cold_build_a_ghc"]
@@ -336,8 +672,9 @@ def build_entry(
             or any(frozen_src.get(k) != v for k, v in config["frozen_source"].items())):
         raise ValueError("Expected a passing trend for the pinned Frozen MLF workload")
 
-    check_recorded_stats(report)
-    matrix = build_matrix_metrics(report) if "matrix" in report else None
+    validate_series_report(report, series, from_dispatch=from_dispatch, config=config)
+    check_recorded_stats(report, series=series)
+    matrix = build_matrix_metrics(report, series=series) if "matrix" in report else None
     if mlf_repo is not None:
         commit_date = commit_date or git_show_field(mlf_repo, head_sha, "%cI")
         commit_message = commit_message or git_show_field(mlf_repo, head_sha, "%s")
@@ -348,7 +685,7 @@ def build_entry(
 
     emlf_binary_bytes = (head_artifacts.get("emlf") or {}).get("bytes")
     ghc_binary_bytes = (ghc_artifacts.get("emlf") or {}).get("bytes")
-    emlf_program_ll_bytes = (head_artifacts.get("program_ll") or {}).get("bytes")
+    emlf_program_ll_bytes = None if series == "mlf-ncg" else (head_artifacts.get("program_ll") or {}).get("bytes")
 
     emlf_program_o_bytes = (head_artifacts.get("program_o") or {}).get("bytes")
     emlf_cold_dir_bytes = cold_head.get("cold_dir_bytes")
@@ -359,10 +696,16 @@ def build_entry(
             emlf_binary_bytes = file_size_or_none(cold_head_dir / "emlf")
         if ghc_binary_bytes is None:
             ghc_binary_bytes = file_size_or_none(cold_a_dir / "emlf")
-        if emlf_program_ll_bytes is None:
+        if series == "llvm" and emlf_program_ll_bytes is None:
             emlf_program_ll_bytes = file_size_or_none(cold_head_dir / "program.ll")
-        emlf_program_o_bytes = file_size_or_none(cold_head_dir / "program.o")
-        emlf_cold_dir_bytes = dir_total_bytes_or_none(cold_head_dir)
+        if series == "llvm":
+            emlf_program_o_bytes = file_size_or_none(cold_head_dir / "program.o")
+            emlf_cold_dir_bytes = dir_total_bytes_or_none(cold_head_dir)
+        else:
+            if emlf_program_o_bytes is None:
+                emlf_program_o_bytes = file_size_or_none(cold_head_dir / "program.o")
+            if cold_head_dir.is_dir():
+                emlf_cold_dir_bytes = dir_total_bytes_or_none(cold_head_dir)
 
     producer_emlf_binary_bytes = (
         file_size_or_none(producer_dir / "bin" / "emlf") if producer_dir is not None else head_prod.get("emlf_bytes")
@@ -377,8 +720,14 @@ def build_entry(
     )
 
     head_stages = cold_head.get("stages") or []
-    emlf_frontend_wall_s = stage_wall_seconds(head_stages, ":source-to-llvm")
-    emlf_llvm_obj_wall_s = stage_wall_seconds(head_stages, ":llvm-to-object")
+    if series == "mlf-ncg":
+        emlf_frontend_wall_s = None
+        emlf_llvm_obj_wall_s = None
+        emlf_ncg_obj_wall_s = stage_wall_seconds(head_stages, ":source-to-object")
+    else:
+        emlf_frontend_wall_s = stage_wall_seconds(head_stages, ":source-to-llvm")
+        emlf_llvm_obj_wall_s = stage_wall_seconds(head_stages, ":llvm-to-object")
+        emlf_ncg_obj_wall_s = None
     emlf_link_wall_s = stage_wall_seconds(head_stages, ":native-link")
 
     emlf_peak_rss_bytes = int(cold_head["peak_rss_bytes"])
@@ -405,7 +754,21 @@ def build_entry(
         ghc_wall_s=ghc_wall_s,
         hosted_wall_s=emlf_wall_s,
         benchmark_dir=benchmark_dir,
+        series=series,
     )
+
+    wall_time: dict[str, Any] = {
+        "emlf_s": emlf_wall_s,
+        "ghc_s": ghc_wall_s,
+        "ratio": wall_ratio,
+        "emlf_cpu_s": round(float(cold_head["cpu_seconds"]), 4),
+        "ghc_cpu_s": round(float(cold_a["cpu_seconds"]), 4),
+        "emlf_frontend_s": emlf_frontend_wall_s,
+        "emlf_llvm_obj_s": emlf_llvm_obj_wall_s,
+        "emlf_link_s": emlf_link_wall_s,
+    }
+    if series == "mlf-ncg":
+        wall_time["emlf_ncg_obj_s"] = emlf_ncg_obj_wall_s
 
     entry: dict[str, Any] = {
         "commit_sha": head_sha,
@@ -422,16 +785,7 @@ def build_entry(
         "frozen_commit": frozen_src.get("commit"),
         "ghc_version": head_prod.get("ghc_version"),
         "metrics": {
-            "wall_time": {
-                "emlf_s": emlf_wall_s,
-                "ghc_s": ghc_wall_s,
-                "ratio": wall_ratio,
-                "emlf_cpu_s": round(float(cold_head["cpu_seconds"]), 4),
-                "ghc_cpu_s": round(float(cold_a["cpu_seconds"]), 4),
-                "emlf_frontend_s": emlf_frontend_wall_s,
-                "emlf_llvm_obj_s": emlf_llvm_obj_wall_s,
-                "emlf_link_s": emlf_link_wall_s,
-            },
+            "wall_time": wall_time,
             "peak_rss": {
                 "emlf_bytes": emlf_peak_rss_bytes,
                 "emlf_mib": bytes_to_mib(emlf_peak_rss_bytes),
@@ -465,6 +819,10 @@ def build_entry(
             "native": native_metrics,
         },
     }
+    if series == "mlf-ncg":
+        entry["backend"] = "mlf-ncg"
+        entry["seed_backend"] = "mlf-ncg"
+        entry["output_backend"] = "mlf-ncg"
     if matrix:
         entry["metrics"]["matrix"] = matrix
         entry["metrics"]["wall_time"]["ratio"] = matrix["lanes"]["hosted_fused"]["ratio_over_ghc_wall"]
@@ -520,26 +878,46 @@ def write_atomic(path: Path, content: str) -> None:
     tmp.replace(path)
 
 
-def sync_history_json(perf_repo: Path, merged: list[dict[str, Any]], skipped_count: int) -> None:
-    json_path = perf_repo / "docs" / "data" / "history.json"
-    payload = {
-        "schema": "mlf-perf-history-v1",
-        "repo": "mlf-lang/mlf",
-        "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "count": len(merged),
-        "skipped_count": skipped_count,
-        "entries": merged,
-    }
+def sync_history_json(
+    perf_repo: Path,
+    merged: list[dict[str, Any]],
+    skipped_count: int,
+    *,
+    series: str = "llvm",
+) -> None:
+    cfg = get_series_config(series)
+    json_path = perf_repo / cfg["pages_rel"]
+    if series == "llvm":
+        payload: dict[str, Any] = {
+            "schema": cfg["schema"],
+            "repo": "mlf-lang/mlf",
+            "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "count": len(merged),
+            "skipped_count": skipped_count,
+            "entries": merged,
+        }
+    else:
+        payload = {
+            "schema": cfg["schema"],
+            "repo": "mlf-lang/mlf",
+            "backend": series,
+            "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "count": len(merged),
+            "entries": merged,
+        }
     write_atomic(json_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
 def record_skip(args: argparse.Namespace) -> int:
+    cfg = get_series_config(args.series)
+    if not cfg["allow_skip"]:
+        raise ValueError(f"Backfill skip recording is not supported for {args.series} series")
     if not re.fullmatch("[0-9a-f]{40}", args.skip_sha):
         raise ValueError("--skip-sha must be a full commit SHA")
-    existing = sorted(load_jsonl(args.perf_repo / "data/history.jsonl"), key=sort_key)
+    existing = sorted(load_jsonl(args.perf_repo / cfg["jsonl_rel"]), key=sort_key)
     if any(item["commit_sha"] == args.skip_sha and item["metrics"].get("matrix") for item in existing):
         return 0
-    skipped_path = args.perf_repo / "data" / "backfill-skipped.json"
+    skipped_path = args.perf_repo / cfg["skipped_rel"]
     skipped = load_skipped(skipped_path)
     skipped[args.skip_sha] = {
         "reason": args.skip_reason or "historical build failed",
@@ -549,7 +927,7 @@ def record_skip(args: argparse.Namespace) -> int:
     }
     write_atomic(skipped_path, json.dumps(skipped, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
 
-    sync_history_json(args.perf_repo, existing, len(skipped))
+    sync_history_json(args.perf_repo, existing, len(skipped), series=args.series)
     print(f"Recorded backfill skip for {args.skip_sha[:7]}: {skipped[args.skip_sha]['reason']}")
     return 0
 
@@ -610,22 +988,42 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--commit-message", default=None, help="Override commit subject")
     parser.add_argument("--commit-author", default=None, help="Override commit author")
     parser.add_argument("--native-backfill-error", default="", help="Optional error note if native backfill failed")
+    parser.add_argument("--series", choices=("llvm", "mlf-ncg"), default="llvm", help="Target benchmark series")
+    parser.add_argument("--dispatch-action", default=None, help="Expected repository_dispatch action from GitHub event")
+    parser.add_argument("--ncg-floor-commit", default=NCG_FLOOR_COMMIT, help="Oldest commit eligible for mlf-ncg series")
+    parser.add_argument("--main-ref", default="refs/heads/main", help="Main branch ref or commit SHA used as ancestry upper bound for local mlf-ncg imports")
     source.add_argument("--record-skip", action="store_true", help="Record a skipped historical commit")
     parser.add_argument("--skip-sha", default="", help="Commit SHA to mark skipped")
     parser.add_argument("--skip-reason", default="", help="Reason the historical commit was skipped")
     args = parser.parse_args(argv)
 
+    cfg = get_series_config(args.series)
     if args.record_skip:
         return record_skip(args)
 
+    from_dispatch = bool(args.dispatch_event)
     if args.dispatch_event:
         if (not args.mlf_repo or not args.source_run or args.expected_sha is not None
                 or args.benchmark_dir or args.producer_dir or args.native_backfill_error):
             raise ValueError("Dispatch requires main checkout and source metadata only")
-        payload = json.loads(args.dispatch_event.read_text(encoding="utf-8"))["client_payload"]
+        event = json.loads(args.dispatch_event.read_text(encoding="utf-8"))
+        if not isinstance(event, dict) or event.get("action") != cfg["event_type"]:
+            raise ValueError(
+                f"Dispatch event action {event.get('action') if isinstance(event, dict) else None!r} "
+                f"does not match series {args.series!r} (expected {cfg['event_type']!r})"
+            )
+        if args.dispatch_action is not None and args.dispatch_action != cfg["event_type"]:
+            raise ValueError(
+                f"--dispatch-action {args.dispatch_action!r} does not match expected {cfg['event_type']!r}"
+            )
+        payload = event.get("client_payload")
+        if not isinstance(payload, dict) or "report" not in payload or not isinstance(payload["report"], dict):
+            raise ValueError("Dispatch event requires a full client_payload.report object")
+        if "sha" not in payload or "run_id" not in payload:
+            raise ValueError("Dispatch event requires client_payload.sha and client_payload.run_id")
         run = json.loads(args.source_run.read_text(encoding="utf-8"))
         report = payload["report"]
-        sha, args.run_id = payload["sha"], str(payload["run_id"])
+        sha, args.run_id = str(payload["sha"]), str(payload["run_id"])
         if (not re.fullmatch("[a-f0-9]{40}", sha) or report.get("head_sha") != sha
                 or not re.fullmatch("[1-9][0-9]*", args.run_id) or "matrix" not in report
                 or str(run["id"]) != args.run_id or run["head_sha"] != sha
@@ -636,17 +1034,42 @@ def main(argv: list[str] | None = None) -> int:
         check_run_time(report, run)
         subprocess.run(["git", "-C", str(args.mlf_repo), "merge-base", "--is-ancestor", sha, "HEAD"],
                        check=True)
+        if args.series == "mlf-ncg":
+            subprocess.run(
+                ["git", "-C", str(args.mlf_repo), "merge-base", "--is-ancestor", args.ncg_floor_commit, sha],
+                check=True,
+            )
         args.run_url = SOURCE_RUN + args.run_id
     else:
+        if args.dispatch_action is not None:
+            raise ValueError("--dispatch-action is only valid with --dispatch-event")
         report = json.loads(args.report.read_text(encoding="utf-8"))
         expected = args.expected_sha
         if expected is None and args.mlf_repo:
             expected = git_show_field(args.mlf_repo, "HEAD", "%H")
         if args.source_run or not re.fullmatch("[a-f0-9]{40}", expected or "") or report["head_sha"] != expected:
             raise ValueError("Report does not match the selected commit")
+        if args.series == "mlf-ncg":
+            if args.mlf_repo is None:
+                raise ValueError("Persisting an mlf-ncg report requires --mlf-repo for git ancestry verification")
+            subprocess.run(
+                ["git", "-C", str(args.mlf_repo), "merge-base", "--is-ancestor", args.ncg_floor_commit, expected],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(args.mlf_repo), "merge-base", "--is-ancestor", expected, args.main_ref],
+                check=True,
+            )
     if "matrix" in report:
-        head = report["matrix"]["rounds"][0]["head"]
-        if head.keys() != ENDPOINTS.keys() or any(leg.get("status") != "passed" for leg in head.values()):
+        matrix = report.get("matrix")
+        if (not isinstance(matrix, dict)
+                or not isinstance(matrix.get("rounds"), list)
+                or len(matrix["rounds"]) != 1
+                or not isinstance(matrix["rounds"][0], dict)
+                or not isinstance(matrix["rounds"][0].get("head"), dict)):
+            raise ValueError("Invalid matrix structure")
+        head = matrix["rounds"][0]["head"]
+        if head.keys() != ENDPOINTS.keys() or any(not isinstance(leg, dict) or leg.get("status") != "passed" for leg in head.values()):
             raise ValueError("Successful matrix trends require all four routes")
     measured_at(report)
     json.dumps(report, allow_nan=False)
@@ -662,10 +1085,12 @@ def main(argv: list[str] | None = None) -> int:
         commit_message=args.commit_message,
         commit_author=args.commit_author,
         native_backfill_error=args.native_backfill_error,
+        series=args.series,
+        from_dispatch=from_dispatch,
     )
 
-    jsonl_path = args.perf_repo / "data" / "history.jsonl"
-    skipped_path = args.perf_repo / "data" / "backfill-skipped.json"
+    jsonl_path = args.perf_repo / cfg["jsonl_rel"]
+    skipped_path = (args.perf_repo / cfg["skipped_rel"]) if cfg["skipped_rel"] is not None else None
 
     existing = load_jsonl(jsonl_path)
     by_sha: dict[str, dict[str, Any]] = {str(item["commit_sha"]): item for item in existing}
@@ -680,13 +1105,16 @@ def main(argv: list[str] | None = None) -> int:
 
     jsonl_text = "".join(json.dumps(item, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n"
                          for item in merged)
-    skipped = load_skipped(skipped_path)
-    if new_entry["commit_sha"] in skipped:
-        del skipped[new_entry["commit_sha"]]
-        write_atomic(skipped_path, json.dumps(skipped, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    skipped_count = 0
+    if skipped_path is not None:
+        skipped = load_skipped(skipped_path)
+        if new_entry["commit_sha"] in skipped:
+            del skipped[new_entry["commit_sha"]]
+            write_atomic(skipped_path, json.dumps(skipped, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+        skipped_count = len(skipped)
 
     write_atomic(jsonl_path, jsonl_text)
-    sync_history_json(args.perf_repo, merged, len(skipped))
+    sync_history_json(args.perf_repo, merged, skipped_count, series=args.series)
 
     m = new_entry["metrics"]
     nat = m.get("native")
@@ -698,7 +1126,7 @@ def main(argv: list[str] | None = None) -> int:
         else ""
     )
     print(
-        f"Recorded {new_entry['commit_short']} | "
+        f"Recorded [{args.series}] {new_entry['commit_short']} | "
         f"wall emlf={m['wall_time']['emlf_s']}s ghc={m['wall_time']['ghc_s']}s ({m['wall_time']['ratio']}x) | "
         f"rss emlf={m['peak_rss']['emlf_mib']}MiB ghc={m['peak_rss']['ghc_mib']}MiB | "
         f"bin emlf={m['artifact_size']['emlf_binary_mib']}MiB ghc={m['artifact_size']['ghc_binary_mib']}MiB | "

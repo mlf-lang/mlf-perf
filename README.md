@@ -45,6 +45,56 @@ comparisons stay in the source benchmark artifacts.
   Matrix failures retain the report artifact and fail the job. Only legacy
   backfills can retry with A/B alone.
 
+## Series isolation (`llvm` vs `mlf-ncg`)
+
+The repository keeps historical LLVM trends and direct-native `mlf-ncg` trends strictly
+isolated across events, validation, storage, and dashboard views (two independent views
+in v1; no cross-host wall overlay):
+
+| Series | Event action | JSONL | Pages JSON | Schema |
+| --- | --- | --- | --- | --- |
+| `llvm` (default) | `mlf-main-push` | `data/history.jsonl` | `docs/data/history.json` | `mlf-perf-history-v1` |
+| `mlf-ncg` | `mlf-main-push-ncg` | `data/history-ncg.jsonl` | `docs/data/history-ncg.json` | `mlf-perf-history-ncg-v1` |
+
+- `mlf-main-push` stays LLVM-only and rejects any explicit non-LLVM axis, external NCG
+  tool metadata, `source-to-object` stage, or split `objects` artifact. Legacy axis-less
+  LLVM reports and LLVM fused `program_o` artifacts remain accepted.
+- `mlf-main-push-ncg` requires a full `client_payload` containing `sha`, `run_id`, and
+  a compact `report` (SHA-only dispatches are rejected). Auto-backfill and `--record-skip`
+  are disabled for `mlf-ncg` in v1 (no `backfill-skipped-ncg.json` file is created).
+- Manual `workflow_dispatch` accepts `backend: llvm | mlf-ncg`. When `backend=mlf-ncg`,
+  `mlf_ref` must be an explicit commit or branch ref satisfying
+  `4532101ed9df62e2b172a64098992edb3a3a33d2 <= target <= main` (checked via git
+  ancestry), `include_native` must be `true`, fallback harness overlays and retries are
+  forbidden, and `benchmark.py` runs with
+  `--mode trend --full-matrix --seed-backend mlf-ncg --output-backend mlf-ncg`.
+- The hourly `:37 UTC` schedule tracks and backfills `llvm` only. Both series share the
+  single `mlf-perf-benchmark` write queue.
+
+### `mlf-main-push-ncg` compact payload contract
+
+- **Sender vs receiver envelope**: `mlf-lang/mlf`'s `dispatch.py` sends a GitHub
+  `repository_dispatch` body with `"event_type": "mlf-main-push-ncg"` and
+  `"client_payload": { "sha", "run_id", "report" }`. The receiver workflow reads
+  `$GITHUB_EVENT_PATH`, where GitHub exposes `"action": "mlf-main-push-ncg"`.
+- **Byte budget**: serialized compact JSON must stay strictly under `65535` bytes;
+  senders should validate real argv/seed/trace/artifact provenance before compaction
+  and retain artifact SHA-256 digests (`dispatch.py` `take(..., 'bytes count sha256')`).
+- **Required fields**: authoritative `frozen_source` and `split_projection` matching
+  `harness/tools/performance/frozen-build/config.json`, `host`
+  (`linux` / `x86_64` / `linux-affinity` / non-negative `cpu_pinned`),
+  `head_producer.output_backend`, `native_producer.{seed_backend,output_backend}`,
+  `cold_build_a_ghc`, `cold_build_head_hosted_mlf`, `cold_build_head_native_mlf`
+  matching the cohort lanes, structured `stages` objects (`{ "name", "wall_seconds", "cpu_seconds" }`),
+  exact `order`, RTS/GC stats, distinct `producer_sha256`, shared `runtime_sha256`,
+  `reused_groups: 0`, `fresh_groups > 0`, `program_o` (no `program_ll`) on fused lanes,
+  and `objects` with `count == frozen_source.crate_count` (`10`, no `llvm`) on split lanes.
+- **Canonical tested fixture** (shared contract for future `mlf` PR-3c tests):
+  [`scripts/fixtures/mlf-main-push-ncg-sample.json`](scripts/fixtures/mlf-main-push-ncg-sample.json)
+- **Local import ancestry boundary**: persisting `--report --series mlf-ncg` requires
+  `--mlf-repo` and verifies `4532101ed9df62e2b172a64098992edb3a3a33d2 <= expected <= --main-ref`
+  (the workflow captures `main_sha` before checking out the target commit).
+
 ## Local checks
 
 Run these from the repository root. Both use fixtures and leave tracked data unchanged.

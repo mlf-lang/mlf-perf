@@ -5,13 +5,20 @@ on:
     # Run hourly at :37 UTC (off-peak minute) to track main and backfill historical commits
     - cron: '37 * * * *'
   repository_dispatch:
-    types: [mlf-main-push]
+    types: [mlf-main-push, mlf-main-push-ncg]
   workflow_dispatch:
     inputs:
       mlf_ref:
-        description: 'Branch, tag, commit SHA, or "auto" to backfill next missing commit'
+        description: 'Branch, tag, commit SHA, or "auto" to backfill next missing commit (auto/backfill LLVM only)'
         type: string
         default: 'main'
+      backend:
+        description: 'Benchmark backend series (mlf-ncg requires explicit ref >= 4532101ed9df and include_native=true)'
+        type: choice
+        default: 'llvm'
+        options:
+          - llvm
+          - mlf-ncg
       include_native:
         description: 'Run all four MLF routes when available, or native split on older commits'
         type: boolean
@@ -56,14 +63,60 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_ACTION: ${{ github.event.action }}
           INPUT_REF: ${{ inputs.mlf_ref }}
+          INPUT_BACKEND: ${{ inputs.backend }}
           DISPATCH_SHA: ${{ github.event.client_payload.sha }}
           INCLUDE_NATIVE: ${{ inputs.include_native }}
         run: |
-          # Only the original SHA-only payload may start a dispatch build.
+          set -euo pipefail
+          main_sha="$(git rev-parse 'HEAD^{commit}')"
+          echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
+          case "$EVENT_NAME" in
+            schedule)
+              series=llvm
+              ;;
+            repository_dispatch)
+              case "$DISPATCH_ACTION" in
+                mlf-main-push) series=llvm ;;
+                mlf-main-push-ncg) series=mlf-ncg ;;
+                *)
+                  echo "Unsupported repository_dispatch action: $DISPATCH_ACTION" >&2
+                  exit 1
+                  ;;
+              esac
+              ;;
+            workflow_dispatch)
+              series="${INPUT_BACKEND:-llvm}"
+              case "$series" in
+                llvm|mlf-ncg) ;;
+                *)
+                  echo "Unsupported workflow_dispatch backend: $series" >&2
+                  exit 1
+                  ;;
+              esac
+              ;;
+            *)
+              echo "Unsupported event: $EVENT_NAME" >&2
+              exit 1
+              ;;
+          esac
+          echo "series=$series" >> "$GITHUB_OUTPUT"
+
+          # Only the original LLVM SHA-only payload may start a dispatch build.
           if [ "$EVENT_NAME" = repository_dispatch ]; then
             [[ "$DISPATCH_SHA" =~ ^[0-9a-f]{40}$ ]]
             git merge-base --is-ancestor "$DISPATCH_SHA" HEAD
+            if [ "$series" = "mlf-ncg" ]; then
+              git merge-base --is-ancestor 4532101ed9df62e2b172a64098992edb3a3a33d2 "$DISPATCH_SHA"
+              if jq -e '.client_payload | keys == ["sha"]' "$GITHUB_EVENT_PATH" >/dev/null; then
+                echo "mlf-main-push-ncg requires a full client_payload.report" >&2
+                exit 1
+              fi
+              jq -e '(.client_payload.report | type == "object") and ((.client_payload.run_id | tostring) | test("^[1-9][0-9]*$"))' "$GITHUB_EVENT_PATH" >/dev/null
+              echo "has_report=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             if ! jq -e '.client_payload | keys == ["sha"]' "$GITHUB_EVENT_PATH" >/dev/null; then
               echo "has_report=true" >> "$GITHUB_OUTPUT"
               exit 0
@@ -71,6 +124,7 @@ jobs:
           fi
           python3 .mlf-perf-repo/scripts/select_target.py \
             --event-name "$EVENT_NAME" \
+            --series "$series" \
             --input-ref "$INPUT_REF" \
             --dispatch-sha "$DISPATCH_SHA" \
             --include-native "$INCLUDE_NATIVE" \
@@ -81,17 +135,21 @@ jobs:
       - name: Prepare harness backup and clean workspace before GHC install
         if: steps.target.outputs.should_run == 'true'
         shell: bash
+        env:
+          SERIES: ${{ steps.target.outputs.series }}
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/mlf-harness"
-          mkdir -p "$RUNNER_TEMP/mlf-harness/tools"
-          cp -R tools/performance "$RUNNER_TEMP/mlf-harness/tools/performance"
-          if [ ! -f "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/native.py" ] || ! grep -q 'def project(' "$RUNNER_TEMP/mlf-harness/tools/performance/full-compiler/split_workload.py"; then
-            echo "mlf main does not include Native harness yet; applying mlf-perf fallback harness overlay"
-            cp .mlf-perf-repo/harness/tools/performance/frozen-build/benchmark.py "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/benchmark.py"
-            cp .mlf-perf-repo/harness/tools/performance/frozen-build/config.json "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/config.json"
-            cp .mlf-perf-repo/harness/tools/performance/frozen-build/native.py "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/native.py"
-            cp .mlf-perf-repo/harness/tools/performance/full-compiler/split_workload.py "$RUNNER_TEMP/mlf-harness/tools/performance/full-compiler/split_workload.py"
+          if [ "$SERIES" != "mlf-ncg" ]; then
+            mkdir -p "$RUNNER_TEMP/mlf-harness/tools"
+            cp -R tools/performance "$RUNNER_TEMP/mlf-harness/tools/performance"
+            if [ ! -f "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/native.py" ] || ! grep -q 'def project(' "$RUNNER_TEMP/mlf-harness/tools/performance/full-compiler/split_workload.py"; then
+              echo "mlf main does not include Native harness yet; applying mlf-perf fallback harness overlay"
+              cp .mlf-perf-repo/harness/tools/performance/frozen-build/benchmark.py "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/benchmark.py"
+              cp .mlf-perf-repo/harness/tools/performance/frozen-build/config.json "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/config.json"
+              cp .mlf-perf-repo/harness/tools/performance/frozen-build/native.py "$RUNNER_TEMP/mlf-harness/tools/performance/frozen-build/native.py"
+              cp .mlf-perf-repo/harness/tools/performance/full-compiler/split_workload.py "$RUNNER_TEMP/mlf-harness/tools/performance/full-compiler/split_workload.py"
+            fi
           fi
           rm -rf .mlf-perf-repo
 
@@ -104,6 +162,7 @@ jobs:
         if: steps.target.outputs.should_run == 'true'
         shell: bash
         env:
+          SERIES: ${{ steps.target.outputs.series }}
           TARGET_REF: ${{ steps.target.outputs.target_ref }}
           IS_BACKFILL: ${{ steps.target.outputs.is_backfill }}
           TRY_NATIVE: ${{ steps.target.outputs.try_native }}
@@ -118,7 +177,35 @@ jobs:
           git clean -fdx
           resolved_sha="$(git rev-parse 'HEAD^{commit}')"
           echo "resolved_sha=$resolved_sha" >> "$GITHUB_OUTPUT"
-          echo "Resolved target: $TARGET_REF -> $resolved_sha (is_backfill=$IS_BACKFILL, try_native=$TRY_NATIVE)"
+          echo "Resolved target: $TARGET_REF -> $resolved_sha (series=$SERIES, is_backfill=$IS_BACKFILL, try_native=$TRY_NATIVE)"
+
+          if [ "$SERIES" = "mlf-ncg" ]; then
+            if [ "$IS_BACKFILL" = "true" ] || [ "$TRY_NATIVE" != "true" ]; then
+              echo "mlf-ncg runs require explicit non-backfill full-matrix execution" >&2
+              exit 1
+            fi
+            if [ ! -f tools/performance/frozen-build/benchmark.py ] || [ ! -f tools/performance/frozen-build/native.py ] \
+              || ! grep -q -- '--full-matrix' tools/performance/frozen-build/benchmark.py \
+              || ! grep -q -- '--seed-backend' tools/performance/frozen-build/benchmark.py \
+              || ! grep -q -- '--output-backend' tools/performance/frozen-build/benchmark.py; then
+              echo "Target commit $resolved_sha lacks native mlf-ncg full-matrix harness support (overlays forbidden)" >&2
+              exit 1
+            fi
+            python3 tools/shared/build.py --bootstrap-only --optimization 2 --build-dir .mlf-build/shared-ghc || exit 1
+            python3 -B tools/performance/frozen-build/benchmark.py \
+              run \
+              --mode trend \
+              --full-matrix \
+              --seed-backend mlf-ncg \
+              --output-backend mlf-ncg \
+              --producer .mlf-build/shared-ghc \
+              --config tools/performance/frozen-build/config.json \
+              --output .mlf-build/frozen-build-benchmark \
+              --step-summary "$GITHUB_STEP_SUMMARY" || exit 1
+            echo "outcome=recorded" >> "$GITHUB_OUTPUT"
+            echo "native_error=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
           # An overlay for old commits must never qualify them as matrix-capable.
           full_matrix=false
@@ -201,7 +288,7 @@ jobs:
         if: always() && steps.target.outputs.should_run == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: frozen-build-report
+          name: frozen-build-report-${{ steps.target.outputs.series }}
           include-hidden-files: true
           path: .mlf-build/frozen-build-benchmark/report.json
 
@@ -219,7 +306,10 @@ jobs:
         if: steps.target.outputs.has_report == 'true' || steps.target.outputs.should_run == 'true'
         shell: bash
         env:
+          SERIES: ${{ steps.target.outputs.series }}
+          DISPATCH_ACTION: ${{ github.event.action }}
           HAS_REPORT: ${{ steps.target.outputs.has_report }}
+          MAIN_SHA: ${{ steps.target.outputs.main_sha }}
           GH_TOKEN: ${{ github.token }}
           OUTCOME: ${{ steps.run.outputs.outcome }}
           RESOLVED_SHA: ${{ steps.run.outputs.resolved_sha }}
@@ -236,15 +326,19 @@ jobs:
             RESOLVED_SHA="$(jq -r '.client_payload.sha' "$GITHUB_EVENT_PATH")"
             run_id="$(jq -er '.client_payload.run_id | tostring | select(test("^[1-9][0-9]*$"))' "$GITHUB_EVENT_PATH")"
             gh api "repos/mlf-lang/mlf/actions/runs/$run_id" > "$RUNNER_TEMP/source-run.json"
-            source_args=(--dispatch-event "$GITHUB_EVENT_PATH" --source-run "$RUNNER_TEMP/source-run.json")
+            source_args=(--dispatch-event "$GITHUB_EVENT_PATH" --dispatch-action "$DISPATCH_ACTION" --source-run "$RUNNER_TEMP/source-run.json")
           else
             source_args=(--report .mlf-build/frozen-build-benchmark/report.json
                          --expected-sha "$RESOLVED_SHA"
                          --benchmark-dir .mlf-build/frozen-build-benchmark
                          --producer-dir .mlf-build/shared-ghc)
+            if [ "$SERIES" = "mlf-ncg" ]; then
+              source_args+=(--main-ref "$MAIN_SHA")
+            fi
           fi
           if [ "$OUTCOME" = "recorded" ]; then
             python3 .mlf-perf-repo/scripts/collect_metrics.py "${source_args[@]}" \
+              --series "$SERIES" \
               --mlf-repo . \
               --perf-repo .mlf-perf-repo \
               --trigger "${{ github.event_name }}" \
@@ -255,10 +349,15 @@ jobs:
             cd .mlf-perf-repo
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/history.jsonl data/backfill-skipped.json docs/data/history.json
+            if [ "$SERIES" = "mlf-ncg" ]; then
+              git add data/history-ncg.jsonl docs/data/history-ncg.json
+              commit_msg="chore(data): record mlf-ncg frozen-build benchmark for mlf@${RESOLVED_SHA:0:8}"
+            else
+              git add data/history.jsonl data/backfill-skipped.json docs/data/history.json
+              commit_msg="chore(data): record frozen-build benchmark for mlf@${RESOLVED_SHA:0:8}"
+            fi
             if ! git diff --cached --quiet; then
-              short_sha="${RESOLVED_SHA:0:8}"
-              git commit -m "chore(data): record frozen-build benchmark for mlf@${short_sha}"
+              git commit -m "$commit_msg"
               git pull --rebase origin main
               git push origin main
             else
@@ -267,7 +366,12 @@ jobs:
             fi
             echo "deploy_pages=true" >> "$GITHUB_OUTPUT"
           elif [ "$OUTCOME" = "skip" ]; then
+            if [ "$SERIES" != "llvm" ]; then
+              echo "Skip recording is forbidden for series=$SERIES" >&2
+              exit 1
+            fi
             python3 .mlf-perf-repo/scripts/collect_metrics.py \
+              --series "$SERIES" \
               --record-skip \
               --skip-sha "$RESOLVED_SHA" \
               --skip-reason "$SKIP_REASON" \
