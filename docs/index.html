@@ -181,6 +181,25 @@
       color: var(--muted);
     }
 
+    .toolbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .delta-warn {
+      background: rgba(251, 191, 36, 0.14);
+      color: var(--warn);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+    }
+
+    .sub-val {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
     .range-group {
       display: inline-flex;
       background: var(--panel);
@@ -373,11 +392,13 @@
         <div class="range-group" role="group" aria-label="后端曲线切换">
           <button class="range-btn series-btn active" data-series="llvm">LLVM (历史基线)</button>
           <button class="range-btn series-btn" data-series="mlf-ncg">mlf-ncg (Direct Native)</button>
+          <button class="range-btn series-btn" data-series="combined">合并对比</button>
         </div>
         <div class="header-links">
           <a href="https://github.com/mlf-lang/mlf" target="_blank" rel="noopener">mlf-lang/mlf ↗</a>
           <a href="https://github.com/mlf-lang/mlf-perf" target="_blank" rel="noopener">mlf-lang/mlf-perf ↗</a>
           <a id="data-json-link" href="./data/history.json" target="_blank" rel="noopener">history.json ↗</a>
+          <a id="data-json-link-secondary" href="./data/history-ncg.json" target="_blank" rel="noopener" style="display:none;">history-ncg.json ↗</a>
         </div>
         <div id="meta-updated">正在加载基准数据…</div>
       </div>
@@ -390,75 +411,81 @@
 
       <div class="toolbar">
         <div class="toolbar-info" id="range-summary"></div>
-        <div class="range-group" role="group" aria-label="时间范围切换">
-          <button class="range-btn active" data-range="20">最近 20</button>
-          <button class="range-btn" data-range="50">最近 50</button>
-          <button class="range-btn" data-range="100">最近 100</button>
-          <button class="range-btn" data-range="all">全部</button>
+        <div class="toolbar-controls">
+          <div class="range-group" id="combined-filter-group" role="group" aria-label="提交对齐过滤" style="display:none;">
+            <button class="range-btn overlap-btn active" data-overlap="common">仅共同提交</button>
+            <button class="range-btn overlap-btn" data-overlap="union">全部并集</button>
+          </div>
+          <div class="range-group" role="group" aria-label="时间范围切换">
+            <button class="range-btn range-select-btn active" data-range="20">最近 20</button>
+            <button class="range-btn range-select-btn" data-range="50">最近 50</button>
+            <button class="range-btn range-select-btn" data-range="100">最近 100</button>
+            <button class="range-btn range-select-btn" data-range="all">全部</button>
+          </div>
         </div>
       </div>
 
       <section class="charts-grid">
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">1. 冷构建耗时</h3>
-            <span class="chart-unit">秒 · 含 GHC 参考线</span>
+            <h3 class="chart-title" id="chart-title-wall">1. 冷构建耗时</h3>
+            <span class="chart-unit" id="chart-unit-wall">秒 · 含 GHC 参考线</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-wall"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">2. MLF / GHC 耗时比</h3>
-            <span class="chart-unit">低于 1× 表示快于 GHC</span>
+            <h3 class="chart-title" id="chart-title-ratio">2. MLF / GHC 耗时比</h3>
+            <span class="chart-unit" id="chart-unit-ratio">低于 1× 表示快于 GHC</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-ratio"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">3. 同轮耗时比</h3>
-            <span class="chart-unit">按编译器或构建路径配对</span>
+            <h3 class="chart-title" id="chart-title-pairs">3. 同轮耗时比</h3>
+            <span class="chart-unit" id="chart-unit-pairs">按编译器或构建路径配对</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-pairs"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">4. CPU 时间</h3>
-            <span class="chart-unit">秒 · 用户态与内核态之和</span>
+            <h3 class="chart-title" id="chart-title-cpu">4. CPU 时间</h3>
+            <span class="chart-unit" id="chart-unit-cpu">秒 · 用户态与内核态之和</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-cpu"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">5. 峰值内存 Peak RSS</h3>
-            <span class="chart-unit">MiB（wait4 ru_maxrss，越低越好）</span>
+            <h3 class="chart-title" id="chart-title-rss">5. 峰值内存 Peak RSS</h3>
+            <span class="chart-unit" id="chart-unit-rss">MiB（wait4 ru_maxrss，越低越好）</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-rss"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">6. 产物 / 二进制体积</h3>
-            <span class="chart-unit">MiB（report.json + 产物目录实测）</span>
+            <h3 class="chart-title" id="chart-title-size">6. 产物 / 二进制体积</h3>
+            <span class="chart-unit" id="chart-unit-size">MiB（report.json + 产物目录实测）</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-size"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">7. GHC RTS 确定性分配量</h3>
-            <span class="chart-unit">GiB（Hosted fused 与 GHC -O2）</span>
+            <h3 class="chart-title" id="chart-title-rts">7. GHC RTS 确定性分配量</h3>
+            <span class="chart-unit" id="chart-unit-rts">GiB（Hosted fused 与 GHC -O2）</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-rts"></canvas></div>
         </div>
 
         <div class="chart-card">
           <div class="chart-header">
-            <h3 class="chart-title">8. Native split GC 分配下界与耗时</h3>
-            <span class="chart-unit">左轴：≥GiB (collection 边界) · 右轴：秒 (s)</span>
+            <h3 class="chart-title" id="chart-title-bdwgc">8. Native split GC 分配下界与耗时</h3>
+            <span class="chart-unit" id="chart-unit-bdwgc">左轴：≥GiB (collection 边界) · 右轴：秒 (s)</span>
           </div>
           <div class="chart-wrap"><canvas id="chart-bdwgc"></canvas></div>
         </div>
@@ -466,13 +493,13 @@
 
       <section class="table-card">
         <div class="table-header">
-          <h2>最近运行记录</h2>
-          <span class="chart-unit">B 为 Hosted fused，C 为 Native split。括号内为相对 GHC 耗时比。</span>
+          <h2 id="table-title">最近运行记录</h2>
+          <span class="chart-unit" id="table-subtitle">B 为 Hosted fused，C 为 Native split。括号内为相对 GHC 耗时比。</span>
           <span class="chart-unit" id="table-count"></span>
         </div>
         <div class="table-scroll">
           <table>
-            <thead>
+            <thead id="runs-thead">
               <tr>
                 <th>Commit</th>
                 <th>提交信息</th>
@@ -500,11 +527,67 @@
     const STATE = {
       series: 'llvm',
       allEntries: [],
+      combinedEntries: [],
+      overlapOnly: true,
       range: '20',
       charts: {},
       loadToken: 0,
       loading: false,
     };
+
+    const CHART_HEADERS_SINGLE = {
+      wall: ['1. 冷构建耗时', '秒 · 含 GHC 参考线'],
+      ratio: ['2. MLF / GHC 耗时比', '低于 1× 表示快于 GHC'],
+      pairs: ['3. 同轮耗时比', '按编译器或构建路径配对'],
+      cpu: ['4. CPU 时间', '秒 · 用户态与内核态之和'],
+      rss: ['5. 峰值内存 Peak RSS', 'MiB（wait4 ru_maxrss，越低越好）'],
+      size: ['6. 产物 / 二进制体积', 'MiB（report.json + 产物目录实测）'],
+      rts: ['7. GHC RTS 确定性分配量', 'GiB（Hosted fused 与 GHC -O2）'],
+      bdwgc: ['8. Native split GC 分配下界与耗时', '左轴：≥GiB (collection 边界) · 右轴：秒 (s)'],
+    };
+
+    const CHART_HEADERS_COMBINED = {
+      wall: ['1. MLF / GHC 归一化耗时比对比', '实线 mlf-ncg · 虚线 LLVM · 低于 1× 快于 GHC'],
+      ratio: ['2. mlf-ncg / LLVM 归一化加速比', '(NCG/GHC) ÷ (LLVM/GHC) · 低于 1× 表示 NCG 更快'],
+      pairs: ['3. 冷构建原始耗时对比（跨 run）', '秒 · 实线 mlf-ncg · 虚线 LLVM · 含各自 GHC'],
+      cpu: ['4. CPU 时间对比（跨 run）', '秒 · 实线 mlf-ncg · 虚线 LLVM'],
+      rss: ['5. 峰值内存 Peak RSS 对比', 'MiB · 实线 mlf-ncg · 虚线 LLVM'],
+      size: ['6. 产物 / 二进制体积对比', 'MiB · 实线 mlf-ncg · 虚线 LLVM（含 GHC 参考）'],
+      rts: ['7. GHC RTS 确定性分配量对比', 'GiB · 实线 mlf-ncg · 虚线 LLVM'],
+      bdwgc: ['8. Native split GC 分配下界对比', '左轴 ≥GiB · 右轴 秒 · 实线 mlf-ncg · 虚线 LLVM'],
+    };
+
+    const TABLE_HEAD_SINGLE = `
+      <tr>
+        <th>Commit</th>
+        <th>提交信息</th>
+        <th>时间 (UTC)</th>
+        <th>触发</th>
+        <th>GHC -O2</th>
+        <th>Hosted fused</th>
+        <th>Hosted split</th>
+        <th>Native fused</th>
+        <th>Native split</th>
+        <th>Peak RSS (B / C / GHC)</th>
+        <th>二进制 (B / C / GHC)</th>
+        <th>分配 (RTS / Native GC≥)</th>
+        <th>日志</th>
+      </tr>`;
+
+    const TABLE_HEAD_COMBINED = `
+      <tr>
+        <th>Commit</th>
+        <th>提交信息</th>
+        <th>时间 (UTC)</th>
+        <th>GHC (LLVM / NCG)</th>
+        <th>Hosted fused (归一比)</th>
+        <th>Hosted split (归一比)</th>
+        <th>Native fused (归一比)</th>
+        <th>Native split (归一比)</th>
+        <th>Peak RSS B/C (NCG / LLVM)</th>
+        <th>二进制 B/C (NCG / LLVM)</th>
+        <th>日志</th>
+      </tr>`;
 
     const SERIES_META = {
       llvm: {
@@ -986,8 +1069,391 @@
       }).join('');
     }
 
+    function setChartHeaders(headers) {
+      for (const [key, [title, unit]] of Object.entries(headers)) {
+        const titleEl = document.getElementById(`chart-title-${key}`);
+        const unitEl = document.getElementById(`chart-unit-${key}`);
+        if (titleEl) titleEl.textContent = title;
+        if (unitEl) unitEl.textContent = unit;
+      }
+    }
+
+    function setCombinedChrome(isCombined) {
+      const filterGroup = document.getElementById('combined-filter-group');
+      if (filterGroup) filterGroup.style.display = isCombined ? 'inline-flex' : 'none';
+      const secondaryLink = document.getElementById('data-json-link-secondary');
+      if (secondaryLink) secondaryLink.style.display = isCombined ? 'inline' : 'none';
+      setChartHeaders(isCombined ? CHART_HEADERS_COMBINED : CHART_HEADERS_SINGLE);
+      const tableTitle = document.getElementById('table-title');
+      const tableSubtitle = document.getElementById('table-subtitle');
+      const thead = document.getElementById('runs-thead');
+      if (tableTitle) tableTitle.textContent = isCombined ? '对比记录（按提交对齐）' : '最近运行记录';
+      if (tableSubtitle) {
+        tableSubtitle.textContent = isCombined
+          ? '两组数据来自独立 CI run；归一化比 = (NCG/GHC) ÷ (LLVM/GHC)，低于 1× 表示 mlf-ncg 更快。'
+          : 'B 为 Hosted fused，C 为 Native split。括号内为相对 GHC 耗时比。';
+      }
+      if (thead) thead.innerHTML = isCombined ? TABLE_HEAD_COMBINED : TABLE_HEAD_SINGLE;
+    }
+
+    function mergeEntries(llvmEntries, ncgEntries) {
+      const ncgBySha = new Map();
+      for (const entry of ncgEntries) ncgBySha.set(entry.commit_sha, entry);
+      const seen = new Set();
+      const merged = [];
+      for (const entry of llvmEntries) {
+        seen.add(entry.commit_sha);
+        merged.push({
+          commit_sha: entry.commit_sha,
+          commit_short: entry.commit_short,
+          commit_date: entry.commit_date,
+          commit_message: entry.commit_message,
+          timestamp_utc: entry.timestamp_utc,
+          trigger: 'paired',
+          llvm: entry,
+          ncg: ncgBySha.get(entry.commit_sha) || null,
+        });
+      }
+      const ncgOnly = ncgEntries
+        .filter(entry => !seen.has(entry.commit_sha))
+        .sort((a, b) => String(a.commit_date || a.timestamp_utc || '').localeCompare(String(b.commit_date || b.timestamp_utc || '')));
+      for (const entry of ncgOnly) {
+        merged.push({
+          commit_sha: entry.commit_sha,
+          commit_short: entry.commit_short,
+          commit_date: entry.commit_date,
+          commit_message: entry.commit_message,
+          timestamp_utc: entry.timestamp_utc,
+          trigger: 'ncg-only',
+          llvm: null,
+          ncg: entry,
+        });
+      }
+      for (const row of merged) {
+        row.trigger = row.llvm && row.ncg ? 'paired' : (row.llvm ? 'llvm-only' : 'ncg-only');
+      }
+      return merged;
+    }
+
+    function ncgOverLlvmNorm(row, key) {
+      const l = row.llvm ? lane(row.llvm, key).ratio_over_ghc_wall : null;
+      const n = row.ncg ? lane(row.ncg, key).ratio_over_ghc_wall : null;
+      if (l == null || n == null || Number(l) === 0) return null;
+      return Number(n) / Number(l);
+    }
+
+    function ghcRunRatio(row) {
+      const l = row.llvm?.metrics?.wall_time?.ghc_s;
+      const n = row.ncg?.metrics?.wall_time?.ghc_s;
+      if (l == null || n == null || Number(l) === 0) return null;
+      return Number(n) / Number(l);
+    }
+
+    function renderCombinedKPIs(merged) {
+      const common = merged.filter(r => r.llvm && r.ncg);
+      const latest = common[common.length - 1];
+      if (!latest) {
+        document.getElementById('kpi-grid').innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">共同提交</div>
+            <div class="kpi-main"><div class="kpi-value">0</div><span class="delta-pill delta-neutral">暂无重叠</span></div>
+            <div class="kpi-sub">等待两组数据覆盖同一 commit</div>
+          </div>`;
+        return;
+      }
+
+      const cards = SERIES.slice(1).map(([key, label]) => {
+        const lRow = lane(latest.llvm, key);
+        const nRow = lane(latest.ncg, key);
+        const norm = ncgOverLlvmNorm(latest, key);
+        const pct = norm == null ? null : (norm - 1) * 100;
+        return {
+          label: `${label} · NCG / LLVM`,
+          value: norm == null ? '—' : fmtNum(norm, 3, '×'),
+          badge: renderDeltaBadge(pct, '暂无对照'),
+          sub: `${latest.commit_short} · 归一 ${fmtNum(nRow.ratio_over_ghc_wall, 3, '×')} / ${fmtNum(lRow.ratio_over_ghc_wall, 3, '×')}<br>原始 ${fmtNum(nRow.wall_s, 1)} / ${fmtNum(lRow.wall_s, 1)} s`,
+        };
+      });
+
+      const ghcRatio = ghcRunRatio(latest);
+      const ghcPct = ghcRatio == null ? null : (ghcRatio - 1) * 100;
+      const ghcSign = ghcPct != null && ghcPct > 0 ? '+' : '';
+      const ghcBadge = ghcPct == null
+        ? '<span class="delta-pill delta-neutral">暂无对照</span>'
+        : `<span class="delta-pill delta-warn">${ghcSign}${ghcPct.toFixed(2)}%</span>`;
+      cards.push({
+        label: '当轮 GHC 差异 (NCG / LLVM)',
+        value: ghcRatio == null ? '—' : fmtNum(ghcRatio, 3, '×'),
+        badge: ghcBadge,
+        sub: `${latest.commit_short} · ${fmtNum(latest.ncg.metrics.wall_time.ghc_s, 1)} / ${fmtNum(latest.llvm.metrics.wall_time.ghc_s, 1)} s<br>跨 CI run 噪音参考`,
+      });
+
+      document.getElementById('kpi-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card">
+          <div class="kpi-label">${c.label}</div>
+          <div class="kpi-main">
+            <div class="kpi-value">${c.value}</div>
+            ${c.badge}
+          </div>
+          <div class="kpi-sub">${c.sub}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderCombinedCharts(rows) {
+      const labels = rows.map(r => r.commit_short);
+      const ptRadius = rows.length <= 25 ? 4 : 2.5;
+      const pairedDatasets = (series, readFn, opts = {}) => {
+        const out = [];
+        for (const [key, label, color] of series) {
+          out.push({
+            label: `${label} (NCG)`,
+            data: rows.map(r => (r.ncg ? (readFn(r.ncg, key) ?? null) : null)),
+            borderColor: color,
+            backgroundColor: color,
+            borderWidth: 2.2,
+            borderDash: [],
+            pointRadius: ptRadius,
+            tension: 0.2,
+            fill: false,
+            ...(opts.ncg || {}),
+          });
+          out.push({
+            label: `${label} (LLVM)`,
+            data: rows.map(r => (r.llvm ? (readFn(r.llvm, key) ?? null) : null)),
+            borderColor: color,
+            backgroundColor: color,
+            borderWidth: 1.8,
+            borderDash: [5, 4],
+            pointRadius: Math.max(1.8, ptRadius - 0.8),
+            pointStyle: 'rectRot',
+            tension: 0.2,
+            fill: false,
+            ...(opts.llvm || {}),
+          });
+        }
+        return out;
+      };
+
+      const yScale = unit => ({
+        y: { ticks: { color: COLORS.tick, callback: v => `${Number(v.toPrecision(6))}${unit}` }, grid: { color: COLORS.grid } },
+      });
+
+      // 1. Normalized MLF / GHC ratio (primary apples-to-apples chart)
+      mountChart('chart-wall', {
+        type: 'line',
+        data: { labels, datasets: pairedDatasets(SERIES.slice(1), (e, key) => lane(e, key).ratio_over_ghc_wall) },
+        options: commonChartOptions(rows, r => {
+          const lg = r.llvm?.metrics?.wall_time?.ghc_s;
+          const ng = r.ncg?.metrics?.wall_time?.ghc_s;
+          const lines = [`GHC 参考 (跨 run): LLVM ${fmtNum(lg, 1, 's')} / NCG ${fmtNum(ng, 1, 's')}`];
+          if (r.llvm && r.ncg) lines.push(`GHC NCG/LLVM: ${fmtNum(ghcRunRatio(r), 3, '×')}`);
+          for (const [key, label] of SERIES.slice(1)) {
+            const n = r.ncg ? lane(r.ncg, key) : null;
+            const l = r.llvm ? lane(r.llvm, key) : null;
+            lines.push(`  ${label}: 原始 NCG ${fmtNum(n?.wall_s, 1, 's')} / LLVM ${fmtNum(l?.wall_s, 1, 's')}`);
+          }
+          return lines;
+        }, yScale('×')),
+      });
+
+      // 2. Normalized NCG / LLVM ratio per lane
+      const ratioDatasets = SERIES.slice(1).map(([key, label, color]) => ({
+        label: `${label} (NCG/LLVM 归一)`,
+        data: rows.map(r => ncgOverLlvmNorm(r, key)),
+        borderColor: color,
+        backgroundColor: color,
+        borderWidth: 2.2,
+        pointRadius: ptRadius,
+        tension: 0.2,
+        fill: false,
+      }));
+      ratioDatasets.push({
+        label: '1.0× 基线（持平）',
+        data: rows.map(() => 1),
+        borderColor: 'rgba(147, 163, 199, 0.45)',
+        borderDash: [4, 4],
+        borderWidth: 1.2,
+        pointRadius: 0,
+        fill: false,
+      });
+      mountChart('chart-ratio', {
+        type: 'line',
+        data: { labels, datasets: ratioDatasets },
+        options: commonChartOptions(rows, r => {
+          const lines = [`GHC 跨 run 差异: ${fmtNum(ghcRunRatio(r), 3, '×')}`];
+          for (const [key, label] of SERIES.slice(1)) {
+            const rawL = r.llvm ? lane(r.llvm, key).wall_s : null;
+            const rawN = r.ncg ? lane(r.ncg, key).wall_s : null;
+            const rawRatio = rawL != null && rawN != null && rawL > 0 ? rawN / rawL : null;
+            lines.push(`  ${label} 原始比: ${fmtNum(rawRatio, 3, '×')} (${fmtNum(rawN, 1)}/${fmtNum(rawL, 1)}s)`);
+          }
+          return lines;
+        }, {
+          y: { suggestedMax: 1.05, ticks: { color: COLORS.tick, callback: v => `${Number(v.toPrecision(6))}×` }, grid: { color: COLORS.grid } },
+        }),
+      });
+
+      // 3. Raw wall time (cross-run, explicitly marked)
+      mountChart('chart-pairs', {
+        type: 'line',
+        data: { labels, datasets: pairedDatasets(SERIES, (e, key) => lane(e, key).wall_s) },
+        options: commonChartOptions(rows, () => ['注：两组数据来自独立 CI run，跨后端请优先看图 1/2 归一化曲线'], yScale('s')),
+      });
+
+      // 4. CPU time (cross-run)
+      mountChart('chart-cpu', {
+        type: 'line',
+        data: { labels, datasets: pairedDatasets(SERIES, (e, key) => lane(e, key).cpu_s) },
+        options: commonChartOptions(rows, () => ['注：CPU 时间同样受不同 CI runner 频率影响'], yScale('s')),
+      });
+
+      // 5. Peak RSS
+      mountChart('chart-rss', {
+        type: 'line',
+        data: { labels, datasets: pairedDatasets(SERIES.slice(1), (e, key) => lane(e, key).peak_rss_mib) },
+        options: commonChartOptions(rows, r => [
+          `GHC Peak RSS: NCG ${fmtNum(r.ncg?.metrics?.peak_rss?.ghc_mib, 0)} / LLVM ${fmtNum(r.llvm?.metrics?.peak_rss?.ghc_mib, 0)} MiB`,
+        ], yScale(' MiB')),
+      });
+
+      // 6. Artifact / Binary Size
+      mountChart('chart-size', {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            ...pairedDatasets([
+              ['native_split', 'Native split Binary', COLORS.native],
+              ['hosted_fused', 'Hosted fused Binary', COLORS.emlf],
+            ], (e, key) => (key === 'native_split' ? e.metrics.native?.binary_mib : e.metrics.artifact_size.emlf_binary_mib)),
+            {
+              label: 'ghc -O2 Binary (参考)',
+              data: rows.map(r => r.ncg?.metrics?.artifact_size?.ghc_binary_mib ?? r.llvm?.metrics?.artifact_size?.ghc_binary_mib ?? null),
+              borderColor: COLORS.ghc,
+              borderWidth: 1.5,
+              borderDash: [2, 3],
+              pointRadius: 0,
+              fill: false,
+            },
+          ],
+        },
+        options: commonChartOptions(rows, r => [
+          `Hosted 产物: NCG program.o ${fmtNum(r.ncg?.metrics?.artifact_size?.program_o_mib, 2, ' MiB')} | LLVM program.ll ${fmtNum(r.llvm?.metrics?.artifact_size?.program_ll_mib, 2, ' MiB')}`,
+          `Native 产物: NCG objects ${fmtNum(r.ncg?.metrics?.native?.objects_mib, 2, ' MiB')} | LLVM IR ${fmtNum(r.llvm?.metrics?.native?.llvm_mib, 2, ' MiB')}`,
+        ], yScale(' MiB')),
+      });
+
+      // 7. GHC RTS Allocated
+      mountChart('chart-rts', {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            ...pairedDatasets([['hosted_fused', 'Hosted fused RTS Alloc', COLORS.emlf]], e => e.metrics.rts_allocated.emlf_gib),
+            {
+              label: 'ghc -O2 RTS Alloc (参考)',
+              data: rows.map(r => r.ncg?.metrics?.rts_allocated?.ghc_gib ?? r.llvm?.metrics?.rts_allocated?.ghc_gib ?? null),
+              borderColor: COLORS.ghc,
+              borderWidth: 1.5,
+              borderDash: [2, 3],
+              pointRadius: 0,
+              fill: false,
+            },
+          ],
+        },
+        options: commonChartOptions(rows, r => [
+          `Hosted max_live: NCG ${fmtNum(r.ncg?.metrics?.rts_allocated?.emlf_max_live_mib, 1, ' MiB')} | LLVM ${fmtNum(r.llvm?.metrics?.rts_allocated?.emlf_max_live_mib, 1, ' MiB')}`,
+        ], yScale(' GiB')),
+      });
+
+      // 8. Native GC Lower Bound & Time
+      mountChart('chart-bdwgc', {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            ...pairedDatasets([['gc_alloc', 'Native GC Alloc ≥', COLORS.native]], e => e.metrics.native?.gc?.observed_allocated_gib, { ncg: { yAxisID: 'y' }, llvm: { yAxisID: 'y' } }),
+            ...pairedDatasets([['gc_time', 'Complete GC Time', COLORS.gcComplete]], e => e.metrics.native?.gc?.complete_collection_seconds, { ncg: { yAxisID: 'yTime' }, llvm: { yAxisID: 'yTime' } }),
+          ],
+        },
+        options: commonChartOptions(rows, r => [
+          `Peak heap: NCG ${fmtNum(r.ncg?.metrics?.native?.gc?.peak_heap_mib, 1, ' MiB')} | LLVM ${fmtNum(r.llvm?.metrics?.native?.gc?.peak_heap_mib, 1, ' MiB')}`,
+          '注: collection 边界统计值为分配下界',
+        ], {
+          y: { position: 'left', ticks: { color: COLORS.tick, callback: v => `≥${Number(v.toPrecision(6))} GiB` }, grid: { color: COLORS.grid } },
+          yTime: { position: 'right', ticks: { color: COLORS.gcComplete, callback: v => `${Number(v.toPrecision(6))}s` }, grid: { drawOnChartArea: false } },
+        }),
+      });
+    }
+
+    function renderCombinedTable(rows) {
+      const reversed = [...rows].reverse();
+      document.getElementById('table-count').textContent = `显示 ${reversed.length} 条记录`;
+      document.getElementById('runs-tbody').innerHTML = reversed.map(r => {
+        const commitUrl = `https://github.com/mlf-lang/mlf/commit/${encodeURIComponent(r.commit_sha)}`;
+        const lg = r.llvm?.metrics?.wall_time?.ghc_s;
+        const ng = r.ncg?.metrics?.wall_time?.ghc_s;
+        const ghcCell = r.llvm && r.ncg
+          ? `${fmtNum(lg, 1, 's')} / ${fmtNum(ng, 1, 's')}<span class="sub-val">NCG/LLVM ${fmtNum(ghcRunRatio(r), 3, '×')}</span>`
+          : (r.llvm ? `${fmtNum(lg, 1, 's')} / —` : `— / ${fmtNum(ng, 1, 's')}`);
+        const laneCells = SERIES.slice(1).map(([key]) => {
+          const norm = ncgOverLlvmNorm(r, key);
+          const lRow = r.llvm ? lane(r.llvm, key) : null;
+          const nRow = r.ncg ? lane(r.ncg, key) : null;
+          if (norm == null) {
+            if (r.llvm && !r.ncg) return `<td title="仅 LLVM">${fmtNum(lRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">仅 LLVM</span></td>`;
+            if (r.ncg && !r.llvm) return `<td title="仅 NCG">${fmtNum(nRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">仅 NCG</span></td>`;
+            return '<td>—</td>';
+          }
+          const tip = `原始 NCG ${fmtNum(nRow?.wall_s, 1, 's')} / LLVM ${fmtNum(lRow?.wall_s, 1, 's')}`;
+          return `<td title="${escapeHtml(tip)}"><strong>${fmtNum(norm, 3, '×')}</strong><span class="sub-val">${fmtNum(nRow?.ratio_over_ghc_wall, 3, '×')} / ${fmtNum(lRow?.ratio_over_ghc_wall, 3, '×')}</span></td>`;
+        }).join('');
+        const nRssB = r.ncg?.metrics?.peak_rss?.emlf_mib;
+        const lRssB = r.llvm?.metrics?.peak_rss?.emlf_mib;
+        const nRssC = r.ncg?.metrics?.native?.peak_rss_mib;
+        const lRssC = r.llvm?.metrics?.native?.peak_rss_mib;
+        const rssCell = `B ${fmtNum(nRssB, 0)}/${fmtNum(lRssB, 0)}<span class="sub-val">C ${fmtNum(nRssC, 0)}/${fmtNum(lRssC, 0)} MiB</span>`;
+        const nBinB = r.ncg?.metrics?.artifact_size?.emlf_binary_mib;
+        const lBinB = r.llvm?.metrics?.artifact_size?.emlf_binary_mib;
+        const nBinC = r.ncg?.metrics?.native?.binary_mib;
+        const lBinC = r.llvm?.metrics?.native?.binary_mib;
+        const binCell = `B ${fmtNum(nBinB, 2)}/${fmtNum(lBinB, 2)}<span class="sub-val">C ${fmtNum(nBinC, 2)}/${fmtNum(lBinC, 2)} MiB</span>`;
+        const links = [];
+        if (r.llvm?.run_url) links.push(`<a href="${escapeHtml(r.llvm.run_url)}" target="_blank" rel="noopener">LLVM</a>`);
+        if (r.ncg?.run_url) links.push(`<a href="${escapeHtml(r.ncg.run_url)}" target="_blank" rel="noopener">NCG</a>`);
+        return `
+          <tr>
+            <td><a class="sha-link" href="${commitUrl}" target="_blank" rel="noopener">${escapeHtml(r.commit_short)}</a></td>
+            <td class="msg-cell" title="${escapeHtml(r.commit_message)}">${escapeHtml(r.commit_message || '—')}</td>
+            <td>${escapeHtml(fmtDateShort(r.commit_date || r.timestamp_utc))}</td>
+            <td>${ghcCell}</td>
+            ${laneCells}
+            <td>${rssCell}</td>
+            <td>${binCell}</td>
+            <td>${links.length ? links.join(' · ') : '—'}</td>
+          </tr>`;
+      }).join('');
+    }
+
     function applyRange() {
-      if (STATE.loading || !STATE.allEntries.length) return;
+      if (STATE.loading) return;
+      if (STATE.series === 'combined') {
+        const all = STATE.combinedEntries;
+        if (!all.length) return;
+        const commonCount = all.filter(r => r.llvm && r.ncg).length;
+        const filtered = STATE.overlapOnly ? all.filter(r => r.llvm && r.ncg) : all;
+        const slice = STATE.range === 'all' ? filtered : filtered.slice(-Number(STATE.range));
+        const modeLabel = STATE.overlapOnly ? '仅共同提交' : '全部并集';
+        const latestCommon = all.filter(r => r.llvm && r.ncg).slice(-1)[0];
+        document.getElementById('range-summary').textContent =
+          `共同提交 ${commonCount} 次 · 并集 ${all.length} 次 · ${modeLabel}展示 ${slice.length} 次` +
+          (latestCommon ? `（最新共同 ${latestCommon.commit_short}）` : '');
+        renderCombinedCharts(slice);
+        renderCombinedTable(slice);
+        return;
+      }
+      if (!STATE.allEntries.length) return;
       const all = STATE.allEntries;
       const slice = STATE.range === 'all' ? all : all.slice(-Number(STATE.range));
       const completeCount = all.filter(e => SERIES.every(([key]) => lane(e, key).wall_s != null)).length;
@@ -997,11 +1463,20 @@
       renderTable(slice);
     }
 
-    document.querySelectorAll('.range-btn:not(.series-btn)').forEach(btn => {
+    document.querySelectorAll('.range-select-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.range-btn:not(.series-btn)').forEach(b => b.classList?.remove?.('active'));
+        document.querySelectorAll('.range-select-btn').forEach(b => b.classList?.remove?.('active'));
         btn.classList?.add?.('active');
         STATE.range = btn.dataset.range;
+        applyRange();
+      });
+    });
+
+    document.querySelectorAll('.overlap-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.overlap-btn').forEach(b => b.classList?.remove?.('active'));
+        btn.classList?.add?.('active');
+        STATE.overlapOnly = btn.dataset.overlap !== 'union';
         applyRange();
       });
     });
@@ -1012,22 +1487,118 @@
       });
     });
 
+    function clearDashboardError(empty, dashboard, metaUpdated, message) {
+      destroyCharts();
+      STATE.loading = false;
+      STATE.allEntries = [];
+      STATE.combinedEntries = [];
+      dashboard.style.display = 'none';
+      const kpiGrid = document.getElementById('kpi-grid');
+      if (kpiGrid) kpiGrid.innerHTML = '';
+      const runsBody = document.getElementById('runs-tbody');
+      if (runsBody) runsBody.innerHTML = '';
+      const rangeSummary = document.getElementById('range-summary');
+      if (rangeSummary) rangeSummary.textContent = '';
+      const tableCount = document.getElementById('table-count');
+      if (tableCount) tableCount.textContent = '';
+      metaUpdated.textContent = '加载失败';
+      empty.style.display = 'block';
+      empty.textContent = message;
+    }
+
+    async function loadCombined(token) {
+      const empty = document.getElementById('empty-state');
+      const dashboard = document.getElementById('dashboard');
+      const metaUpdated = document.getElementById('meta-updated');
+      const jsonLink = document.getElementById('data-json-link');
+      const secondaryLink = document.getElementById('data-json-link-secondary');
+      if (jsonLink) {
+        jsonLink.href = SERIES_META.llvm.dataUrl;
+        jsonLink.textContent = SERIES_META.llvm.linkText;
+      }
+      if (secondaryLink) {
+        secondaryLink.href = SERIES_META['mlf-ncg'].dataUrl;
+        secondaryLink.textContent = SERIES_META['mlf-ncg'].linkText;
+      }
+      setCombinedChrome(true);
+
+      let activeLabel = 'docs/data/history.json + docs/data/history-ncg.json';
+      try {
+        const [llvmRes, ncgRes] = await Promise.all([
+          fetch(SERIES_META.llvm.dataUrl, { cache: 'no-cache' }),
+          fetch(SERIES_META['mlf-ncg'].dataUrl, { cache: 'no-cache' }),
+        ]);
+        if (token !== STATE.loadToken) return;
+        if (!llvmRes.ok) {
+          activeLabel = SERIES_META.llvm.dataLabel;
+          throw new Error(`HTTP ${llvmRes.status}`);
+        }
+        if (ncgRes.status === 404) {
+          STATE.loading = false;
+          metaUpdated.textContent = '尚无 mlf-ncg 基准记录';
+          empty.style.display = 'block';
+          empty.innerHTML = '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法生成合并对比。请先查看 <code>LLVM (历史基线)</code>。';
+          return;
+        }
+        if (!ncgRes.ok) {
+          activeLabel = SERIES_META['mlf-ncg'].dataLabel;
+          throw new Error(`HTTP ${ncgRes.status}`);
+        }
+        const [llvmData, ncgData] = await Promise.all([llvmRes.json(), ncgRes.json()]);
+        if (token !== STATE.loadToken) return;
+        if (ncgData.schema !== 'mlf-perf-history-ncg-v1' || ncgData.backend !== 'mlf-ncg') {
+          activeLabel = SERIES_META['mlf-ncg'].dataLabel;
+          throw new Error('invalid mlf-ncg history schema');
+        }
+        const llvmEntries = Array.isArray(llvmData.entries) ? llvmData.entries : [];
+        const ncgEntries = Array.isArray(ncgData.entries) ? ncgData.entries : [];
+        if (!llvmEntries.length || !ncgEntries.length) {
+          STATE.loading = false;
+          metaUpdated.textContent = '数据不足，暂无法合并对比';
+          empty.style.display = 'block';
+          empty.innerHTML = '合并对比需要 <code>LLVM</code> 和 <code>mlf-ncg</code> 两组数据均至少有 1 条记录。';
+          return;
+        }
+
+        const merged = mergeEntries(llvmEntries, ncgEntries);
+        const commonCount = merged.filter(r => r.llvm && r.ncg).length;
+        const latestDate = [llvmData.updated_at, ncgData.updated_at].filter(Boolean).sort().slice(-1)[0];
+        metaUpdated.textContent =
+          (latestDate ? `最近更新：${fmtDateShort(latestDate)} UTC` : '已加载两组数据') +
+          ` · LLVM ${llvmEntries.length} 条 / NCG ${ncgEntries.length} 条 / 共同 ${commonCount} 条`;
+
+        empty.style.display = 'none';
+        STATE.loading = false;
+        STATE.allEntries = [];
+        STATE.combinedEntries = merged;
+        if (commonCount === 0 && STATE.overlapOnly) {
+          STATE.overlapOnly = false;
+          document.querySelectorAll('.overlap-btn').forEach(b => {
+            b.classList?.toggle?.('active', b.dataset?.overlap === 'union');
+          });
+        }
+        dashboard.style.display = 'block';
+        renderCombinedKPIs(merged);
+        applyRange();
+      } catch (err) {
+        if (token !== STATE.loadToken) return;
+        clearDashboardError(empty, dashboard, metaUpdated, `加载 ${activeLabel} 失败：${err.message}`);
+      }
+    }
+
     async function loadSeries(seriesKey) {
-      const key = Object.prototype.hasOwnProperty.call(SERIES_META, seriesKey) ? seriesKey : 'llvm';
-      const meta = SERIES_META[key];
+      const key = seriesKey === 'combined'
+        ? 'combined'
+        : (Object.prototype.hasOwnProperty.call(SERIES_META, seriesKey) ? seriesKey : 'llvm');
       const token = ++STATE.loadToken;
       STATE.series = key;
       STATE.loading = true;
       STATE.allEntries = [];
+      STATE.combinedEntries = [];
 
       document.querySelectorAll('.series-btn').forEach(b => {
         b.classList?.toggle?.('active', b.dataset?.series === key);
       });
-      const jsonLink = document.getElementById('data-json-link');
-      if (jsonLink) {
-        jsonLink.href = meta.dataUrl;
-        jsonLink.textContent = meta.linkText;
-      }
 
       const empty = document.getElementById('empty-state');
       const dashboard = document.getElementById('dashboard');
@@ -1035,6 +1606,18 @@
       destroyCharts();
       dashboard.style.display = 'none';
       metaUpdated.textContent = '正在加载基准数据…';
+
+      if (key === 'combined') {
+        return loadCombined(token);
+      }
+
+      const meta = SERIES_META[key];
+      const jsonLink = document.getElementById('data-json-link');
+      if (jsonLink) {
+        jsonLink.href = meta.dataUrl;
+        jsonLink.textContent = meta.linkText;
+      }
+      setCombinedChrome(false);
 
       try {
         const res = await fetch(meta.dataUrl, { cache: 'no-cache' });
@@ -1076,21 +1659,7 @@
         applyRange();
       } catch (err) {
         if (token !== STATE.loadToken) return;
-        destroyCharts();
-        STATE.loading = false;
-        STATE.allEntries = [];
-        dashboard.style.display = 'none';
-        const kpiGrid = document.getElementById('kpi-grid');
-        if (kpiGrid) kpiGrid.innerHTML = '';
-        const runsBody = document.getElementById('runs-tbody');
-        if (runsBody) runsBody.innerHTML = '';
-        const rangeSummary = document.getElementById('range-summary');
-        if (rangeSummary) rangeSummary.textContent = '';
-        const tableCount = document.getElementById('table-count');
-        if (tableCount) tableCount.textContent = '';
-        metaUpdated.textContent = '加载失败';
-        empty.style.display = 'block';
-        empty.textContent = `加载 ${meta.dataLabel} 失败：${err.message}`;
+        clearDashboardError(empty, dashboard, metaUpdated, `加载 ${meta.dataLabel} 失败：${err.message}`);
       }
     }
 

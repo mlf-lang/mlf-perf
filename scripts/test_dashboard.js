@@ -33,7 +33,7 @@ const makeButtons = (items, initial) => items.map(value => {
   const classes = new Set(value === initial ? ['active'] : []);
   const handlers = {};
   return {
-    dataset: { series: value, range: value },
+    dataset: { series: value, range: value, overlap: value },
     classList: {
       add: cls => classes.add(cls),
       remove: cls => classes.delete(cls),
@@ -44,15 +44,17 @@ const makeButtons = (items, initial) => items.map(value => {
     click: () => handlers.click(),
   };
 });
-const seriesButtons = makeButtons(['llvm', 'mlf-ncg'], 'llvm');
+const seriesButtons = makeButtons(['llvm', 'mlf-ncg', 'combined'], 'llvm');
 const rangeButtons = makeButtons(['20', '50', 'all'], '20');
+const overlapButtons = makeButtons(['common', 'union'], 'common');
 let fetchImpl = async url => mockResponses[url];
 let failNextChart = false;
 const context = {
   document: {
     querySelectorAll: sel => {
       if (sel === '.series-btn') return seriesButtons;
-      if (sel === '.range-btn:not(.series-btn)') return rangeButtons;
+      if (sel === '.range-select-btn') return rangeButtons;
+      if (sel === '.overlap-btn') return overlapButtons;
       return [];
     },
     getElementById: id => elements.get(id),
@@ -270,7 +272,133 @@ ready.then(async () => {
   rangeButtons[1].click();
   assert.equal(elements.get('kpi-grid').innerHTML, '');
   assert.equal(elements.get('runs-tbody').innerHTML, '');
-  console.log('Dashboard preserves legacy series, gaps, loading guards, and isolated mlf-ncg toggle.');
+
+  // 6. Combined view aligns by commit_sha, normalizes by each run's GHC, and toggles common/union.
+  const pairedLlvm = structuredClone(ncgEntry);
+  pairedLlvm.backend = 'llvm';
+  pairedLlvm.metrics.wall_time.ghc_s = 100;
+  pairedLlvm.metrics.wall_time.emlf_s = 80;
+  pairedLlvm.metrics.wall_time.ratio = 0.8;
+  pairedLlvm.metrics.artifact_size.program_ll_mib = 55;
+  pairedLlvm.metrics.artifact_size.program_o_mib = 14;
+  pairedLlvm.metrics.native.llvm_mib = 70;
+  pairedLlvm.metrics.native.objects_mib = null;
+  pairedLlvm.metrics.matrix.lanes.hosted_fused = { wall_s: 80, cpu_s: 79, ratio_over_ghc_wall: 0.8, peak_rss_mib: 850, endpoint: 'crate-plan-v1' };
+  pairedLlvm.metrics.matrix.lanes.hosted_split = { wall_s: 100, cpu_s: 99, ratio_over_ghc_wall: 1.0, peak_rss_mib: 680, endpoint: 'production-split-hosted-v1' };
+  pairedLlvm.metrics.matrix.lanes.native_fused = { wall_s: 90, cpu_s: 89, ratio_over_ghc_wall: 0.9, peak_rss_mib: 1400, endpoint: 'crate-plan-native-v1' };
+  pairedLlvm.metrics.matrix.lanes.native_split = { wall_s: 120, cpu_s: 118, ratio_over_ghc_wall: 1.2, peak_rss_mib: 980, endpoint: 'production-split-native-v1' };
+
+  const llvmOnly = structuredClone(pairedLlvm);
+  llvmOnly.commit_sha = '2'.repeat(40);
+  llvmOnly.commit_short = '2222222';
+  llvmOnly.commit_date = '2026-12-20T00:00:00Z';
+
+  const pairedNcg = structuredClone(ncgEntry);
+  pairedNcg.metrics.wall_time.ghc_s = 150;
+  pairedNcg.metrics.wall_time.emlf_s = 60;
+  pairedNcg.metrics.wall_time.ratio = 0.4;
+  pairedNcg.metrics.matrix.lanes.hosted_fused = { wall_s: 60, cpu_s: 59, ratio_over_ghc_wall: 0.4, peak_rss_mib: 800, endpoint: 'crate-plan-v1' };
+  pairedNcg.metrics.matrix.lanes.hosted_split = { wall_s: 75, cpu_s: 74, ratio_over_ghc_wall: 0.5, peak_rss_mib: 640, endpoint: 'production-split-hosted-v1' };
+  pairedNcg.metrics.matrix.lanes.native_fused = { wall_s: 67.5, cpu_s: 66, ratio_over_ghc_wall: 0.45, peak_rss_mib: 1000, endpoint: 'crate-plan-native-v1' };
+  pairedNcg.metrics.matrix.lanes.native_split = { wall_s: 90, cpu_s: 89, ratio_over_ghc_wall: 0.6, peak_rss_mib: 870, endpoint: 'production-split-native-v1' };
+
+  const ncgOnly = structuredClone(pairedNcg);
+  ncgOnly.commit_sha = '3'.repeat(40);
+  ncgOnly.commit_short = '3333333';
+  ncgOnly.commit_date = '2026-12-22T00:00:00Z';
+
+  mockResponses['./data/history.json'] = {
+    ok: true,
+    status: 200,
+    json: async () => ({ schema: 'mlf-perf-history-v1', updated_at: '2026-12-21T00:05:00Z', entries: [llvmOnly, pairedLlvm] }),
+  };
+  mockResponses['./data/history-ncg.json'] = {
+    ok: true,
+    status: 200,
+    json: async () => ({ schema: 'mlf-perf-history-ncg-v1', backend: 'mlf-ncg', updated_at: '2026-12-22T00:05:00Z', entries: [pairedNcg, ncgOnly] }),
+  };
+
+  seriesButtons[2].click();
+  await flush();
+  assert.equal(elements.get('dashboard').style.display, 'block');
+  assert.equal(elements.get('combined-filter-group').style.display, 'inline-flex');
+  assert.equal(elements.get('data-json-link-secondary').style.display, 'inline');
+  assert.equal(elements.get('chart-title-wall').textContent, '1. MLF / GHC 归一化耗时比对比');
+  assert.equal(elements.get('chart-title-ratio').textContent, '2. mlf-ncg / LLVM 归一化加速比');
+  // Common-only default filters to just commit 1111111.
+  assert.deepEqual([...charts['chart-wall'].data.labels], ['1111111']);
+  assert.equal(charts['chart-wall'].data.datasets[0].label, 'Hosted fused (NCG)');
+  assert.equal(charts['chart-wall'].data.datasets[0].data[0], 0.4);
+  assert.equal(charts['chart-wall'].data.datasets[1].label, 'Hosted fused (LLVM)');
+  assert.equal(charts['chart-wall'].data.datasets[1].data[0], 0.8);
+  assert.equal(charts['chart-ratio'].data.datasets[0].data[0], 0.5);
+  assert.match(elements.get('kpi-grid').innerHTML, /0\.500×/);
+  assert.match(elements.get('kpi-grid').innerHTML, /-50\.00%/);
+  assert.match(elements.get('kpi-grid').innerHTML, /1\.500×/);
+  assert.match(elements.get('kpi-grid').innerHTML, /delta-warn">\+50\.00%/);
+  assert.match(elements.get('range-summary').textContent, /共同提交 1 次 · 并集 3 次 · 仅共同提交展示 1 次/);
+
+  // Union toggle keeps llvm-only, paired, and ncg-only commits with explicit null gaps.
+  overlapButtons[1].click();
+  assert.deepEqual([...charts['chart-wall'].data.labels], ['2222222', '1111111', '3333333']);
+  assert.deepEqual([...charts['chart-wall'].data.datasets[0].data], [null, 0.4, 0.4]);
+  assert.deepEqual([...charts['chart-wall'].data.datasets[1].data], [0.8, 0.8, null]);
+  assert.deepEqual([...charts['chart-ratio'].data.datasets[0].data], [null, 0.5, null]);
+  assert.match(elements.get('runs-tbody').innerHTML, /仅 NCG/);
+  assert.match(elements.get('runs-tbody').innerHTML, /仅 LLVM/);
+
+  // Out-of-order combined fetch must not overwrite subsequent LLVM switch.
+  let resolveLateCombined;
+  fetchImpl = url => (url === './data/history-ncg.json'
+    ? new Promise(resolve => { resolveLateCombined = resolve; })
+    : Promise.resolve(mockResponses[url]));
+  seriesButtons[2].click();
+  seriesButtons[0].click();
+  await flush();
+  assert.equal(elements.get('combined-filter-group').style.display, 'none');
+  assert.equal(elements.get('data-json-link-secondary').style.display, 'none');
+  assert.equal(elements.get('chart-title-wall').textContent, '1. 冷构建耗时');
+  resolveLateCombined(mockResponses['./data/history-ncg.json']);
+  await flush();
+  assert.equal(elements.get('combined-filter-group').style.display, 'none');
+  assert.equal(elements.get('chart-title-wall').textContent, '1. 冷构建耗时');
+  fetchImpl = async url => mockResponses[url];
+
+  // Combined mode fails closed on invalid NCG schema and on 404.
+  mockResponses['./data/history-ncg.json'] = {
+    ok: true,
+    status: 200,
+    json: async () => ({ schema: 'mlf-perf-history-v1', entries: [pairedNcg] }),
+  };
+  seriesButtons[2].click();
+  await flush();
+  assert.equal(elements.get('dashboard').style.display, 'none');
+  assert.equal(elements.get('meta-updated').textContent, '加载失败');
+  assert.match(elements.get('empty-state').textContent, /invalid mlf-ncg history schema/);
+
+  mockResponses['./data/history-ncg.json'] = { ok: false, status: 404, json: async () => ({}) };
+  seriesButtons[2].click();
+  await flush();
+  assert.equal(elements.get('dashboard').style.display, 'none');
+  assert.equal(elements.get('empty-state').style.display, 'block');
+  assert.match(elements.get('empty-state').innerHTML, /mlf-ncg/);
+
+  // Real repo history files load cleanly in combined mode.
+  const realLlvm = require(path.join(docs, 'data/history.json'));
+  const realNcg = require(path.join(docs, 'data/history-ncg.json'));
+  const realLlvmShas = new Set(realLlvm.entries.map(e => e.commit_sha));
+  const realCommonCount = realNcg.entries.filter(e => realLlvmShas.has(e.commit_sha)).length;
+  mockResponses['./data/history.json'] = { ok: true, status: 200, json: async () => realLlvm };
+  mockResponses['./data/history-ncg.json'] = { ok: true, status: 200, json: async () => realNcg };
+  overlapButtons[0].click();
+  rangeButtons[2].click();
+  seriesButtons[2].click();
+  await flush();
+  assert.equal(elements.get('dashboard').style.display, 'block');
+  assert.equal(charts['chart-wall'].data.labels.length, realCommonCount);
+  assert.ok(charts['chart-ratio'].data.datasets.length === 5);
+
+  console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, and combined comparison view.');
 }).catch(err => {
   console.error(err);
   process.exit(1);
