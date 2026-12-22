@@ -480,6 +480,33 @@ ready.then(async () => {
   vm.runInNewContext('closeModal()', context);
   assert.equal(vm.runInNewContext('STATE.modal.kind', context), null);
 
+  // Cross-seed panel stays hidden when absent, and renders when metrics.cross_seed_llvm is present.
+  assert.equal(elements.get('cross-seed-panel').style.display, 'none');
+  const crossEntry = structuredClone(ncgEntry);
+  crossEntry.metrics.cross_seed_llvm = {
+    seed_backend: 'llvm',
+    output_backend: 'mlf-ncg',
+    lanes: {
+      native_fused: { wall_s: 75, peak_rss_mib: 1000 },
+      native_split: { wall_s: 100, peak_rss_mib: 900 },
+    },
+    ratios: {
+      fused_ncg_seed_over_llvm_seed: 0.8,
+      split_ncg_seed_over_llvm_seed: 1.1,
+    },
+  };
+  mockResponses['./data/history-ncg.json'] = {
+    ok: true,
+    status: 200,
+    json: async () => ({ schema: 'mlf-perf-history-ncg-v1', backend: 'mlf-ncg', updated_at: '2026-12-22T00:00:00Z', entries: [crossEntry] }),
+  };
+  btnNcg.click();
+  await flush();
+  assert.equal(elements.get('cross-seed-panel').style.display, 'block');
+  assert.equal(charts['chart-cross-seed'].data.datasets[0].data[0], 0.8);
+  assert.equal(charts['chart-cross-seed'].data.datasets[1].data[0], 1.1);
+  assert.match(elements.get('cross-seed-summary').textContent, /Fused 0\.800× \/ Split 1\.100×/);
+
   console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, combined view, and continuous trend view.');
 }).catch(err => {
   console.error(err);

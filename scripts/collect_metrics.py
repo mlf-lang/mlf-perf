@@ -231,6 +231,8 @@ def validate_series_report(
                 raise ValueError(f"{series} series rejects {label}.{key}={obj[key]!r}")
 
     if series == "llvm":
+        if "cross_seed_llvm" in report:
+            raise ValueError("llvm series rejects cross_seed_llvm metadata")
         explicit = any(any(k in obj for k in EXPLICIT_AXIS_KEYS) for _, obj in containers)
         if explicit and has_matrix:
             if head_prod.get("output_backend") != "llvm":
@@ -352,6 +354,129 @@ def validate_series_report(
         for split_key in ("hosted_split", "native_split"):
             if head_lanes[split_key].get("split_projection") != expected_proj:
                 raise ValueError(f"mlf-ncg local report {split_key}.split_projection does not match authoritative frozen config")
+
+    if "cross_seed_llvm" in report:
+        _validate_cross_seed_llvm(
+            report["cross_seed_llvm"],
+            expected_crates=expected_crates,
+            expected_proj=expected_proj,
+            from_dispatch=from_dispatch,
+        )
+
+
+def _validate_cross_seed_llvm(
+    cross: Any,
+    *,
+    expected_crates: int,
+    expected_proj: dict[str, Any],
+    from_dispatch: bool,
+) -> None:
+    if not isinstance(cross, dict):
+        raise ValueError("Invalid cross_seed_llvm metadata")
+    if cross.get("seed_backend") != "llvm" or cross.get("output_backend") != "mlf-ncg":
+        raise ValueError("cross_seed_llvm requires seed_backend=='llvm' and output_backend=='mlf-ncg'")
+    if cross.get("ncg") is not None or cross.get("seed_ncg") is not None:
+        raise ValueError("cross_seed_llvm rejects external NCG tool metadata")
+    prod = cross.get("native_producer")
+    if not isinstance(prod, dict):
+        raise ValueError("cross_seed_llvm requires native_producer metadata")
+    if prod.get("seed_backend") != "llvm" or prod.get("output_backend") != "mlf-ncg":
+        raise ValueError("cross_seed_llvm.native_producer requires seed_backend=='llvm' and output_backend=='mlf-ncg'")
+    if prod.get("ncg") is not None or prod.get("seed_ncg") is not None:
+        raise ValueError("cross_seed_llvm.native_producer rejects external NCG tool metadata")
+    lanes = cross.get("lanes")
+    if not isinstance(lanes, dict) or set(lanes.keys()) != {"native_fused", "native_split"}:
+        raise ValueError("cross_seed_llvm requires exactly native_fused and native_split lanes")
+    for lane_key in ("native_fused", "native_split"):
+        lane_run = lanes[lane_key]
+        if not isinstance(lane_run, dict):
+            raise ValueError(f"Invalid cross_seed_llvm lane metadata for {lane_key}")
+        if lane_run.get("ncg") is not None or lane_run.get("seed_ncg") is not None:
+            raise ValueError(f"cross_seed_llvm.{lane_key} rejects external NCG tool metadata")
+        if lane_run.get("status") != "passed" or lane_run.get("passed") is not True:
+            raise ValueError(f"cross_seed_llvm requires {lane_key} to pass")
+        if lane_run.get("output_backend") != "mlf-ncg":
+            raise ValueError(f"cross_seed_llvm.{lane_key} requires output_backend=='mlf-ncg'")
+        artifacts = lane_run.get("artifacts") if isinstance(lane_run.get("artifacts"), dict) else {}
+        if lane_key == "native_fused":
+            if _stage_suffixes(lane_run, fused=True) != FUSED_STAGES_NCG:
+                raise ValueError(f"cross_seed_llvm.native_fused requires {FUSED_STAGES_NCG} stages")
+            if (not _artifact_positive(artifacts, "emlf")
+                    or not _artifact_positive(artifacts, "program_o")
+                    or "program_ll" in artifacts
+                    or "llvm" in artifacts
+                    or "objects" in artifacts):
+                raise ValueError("cross_seed_llvm.native_fused requires emlf + program_o without LLVM IR")
+        else:
+            if _stage_suffixes(lane_run, fused=False) != ["native-cold-build"]:
+                raise ValueError("cross_seed_llvm.native_split requires ['native-cold-build'] stage")
+            if (not _artifact_positive(artifacts, "emlf")
+                    or not _artifact_positive(artifacts, "objects", need_count=True)
+                    or artifacts["objects"]["count"] != expected_crates
+                    or "llvm" in artifacts
+                    or "program_ll" in artifacts):
+                raise ValueError(
+                    f"cross_seed_llvm.native_split requires emlf + objects (count={expected_crates}) without LLVM IR"
+                )
+            lane_proj = lane_run.get("split_projection")
+            if (from_dispatch and lane_proj is not None and lane_proj != expected_proj) or (
+                not from_dispatch and lane_proj != expected_proj
+            ):
+                raise ValueError("cross_seed_llvm.native_split split_projection does not match authoritative frozen config")
+
+
+def _build_cross_seed_llvm_metrics(
+    report: dict[str, Any],
+    *,
+    ghc_wall_s: float,
+    ncg_matrix: dict[str, Any],
+) -> dict[str, Any] | None:
+    cross = report.get("cross_seed_llvm")
+    if not isinstance(cross, dict):
+        return None
+    lanes_out: dict[str, Any] = {}
+    for lane_key in ("native_fused", "native_split"):
+        run = cross["lanes"][lane_key]
+        artifacts = run.get("artifacts") or {}
+        wall = float(run["wall_seconds"])
+        gc_raw = run.get("gc")
+        gc_out = None
+        if isinstance(gc_raw, dict):
+            obs = gc_raw.get("observed_allocated_bytes_at_collections")
+            gc_out = {
+                "observed_allocated_gib": bytes_to_gib(int(obs)) if obs is not None else None,
+                "complete_collection_seconds": safe_round(gc_raw.get("complete_collection_seconds")),
+                "world_stopped_seconds": safe_round(gc_raw.get("world_stopped_seconds")),
+                "peak_heap_mib": bytes_to_mib(int(gc_raw["peak_heap_bytes"])) if gc_raw.get("peak_heap_bytes") is not None else None,
+                "collection_count": gc_raw.get("collection_count"),
+            }
+        lanes_out[lane_key] = {
+            "endpoint": run.get("endpoint"),
+            "producer_sha256": run.get("producer_sha256"),
+            "wall_s": safe_round(wall),
+            "cpu_s": safe_round(run.get("cpu_seconds")),
+            "ratio_over_ghc_wall": round(wall / ghc_wall_s, 6) if ghc_wall_s > 0 else None,
+            "peak_rss_mib": bytes_to_mib(run.get("peak_rss_bytes")),
+            "sampled_process_tree_peak_rss_mib": bytes_to_mib(run.get("sampled_process_tree_peak_rss_bytes")),
+            "binary_mib": bytes_to_mib((artifacts.get("emlf") or {}).get("bytes")),
+            "program_o_mib": bytes_to_mib((artifacts.get("program_o") or {}).get("bytes")),
+            "objects_mib": bytes_to_mib((artifacts.get("objects") or {}).get("bytes")),
+            "gc": gc_out,
+        }
+    ncg_fused = ncg_matrix["lanes"]["native_fused"]["wall_s"]
+    ncg_split = ncg_matrix["lanes"]["native_split"]["wall_s"]
+    llvm_fused = lanes_out["native_fused"]["wall_s"]
+    llvm_split = lanes_out["native_split"]["wall_s"]
+    return {
+        "seed_backend": "llvm",
+        "output_backend": "mlf-ncg",
+        "setup_wall_s": safe_round((cross.get("native_producer") or {}).get("setup_wall_seconds")),
+        "lanes": lanes_out,
+        "ratios": {
+            "fused_ncg_seed_over_llvm_seed": round(ncg_fused / llvm_fused, 6) if ncg_fused and llvm_fused else None,
+            "split_ncg_seed_over_llvm_seed": round(ncg_split / llvm_split, 6) if ncg_split and llvm_split else None,
+        },
+    }
 
 
 def bytes_to_mib(value: int | None) -> float | None:
@@ -829,6 +954,10 @@ def build_entry(
         entry["metrics"]["matrix"] = matrix
         entry["metrics"]["wall_time"]["ratio"] = matrix["lanes"]["hosted_fused"]["ratio_over_ghc_wall"]
         entry["metrics"]["native"]["ratio_over_ghc_wall"] = matrix["lanes"]["native_split"]["ratio_over_ghc_wall"]
+        if series == "mlf-ncg":
+            cross_metrics = _build_cross_seed_llvm_metrics(report, ghc_wall_s=ghc_wall_s, ncg_matrix=matrix)
+            if cross_metrics is not None:
+                entry["metrics"]["cross_seed_llvm"] = cross_metrics
     if native_backfill_error:
         entry["native_backfill_error"] = native_backfill_error
     return entry

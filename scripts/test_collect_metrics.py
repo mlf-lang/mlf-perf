@@ -1,4 +1,5 @@
 """Test trend ingestion without compilers, secrets or edits to checked-in history."""
+import copy
 import json
 from pathlib import Path
 import tempfile
@@ -888,6 +889,58 @@ class CollectTest(unittest.TestCase):
             with patch.object(collector.subprocess, "run", side_effect=fail_floor):
                 with self.assertRaises(sp.CalledProcessError):
                     collector.main([*base, "--series", "mlf-ncg"])
+
+    def test_cross_seed_llvm_validation_and_ratios(self):
+        base = sample_ncg_report(compact=True)
+        head_lanes = base["matrix"]["rounds"][0]["head"]
+        nf = copy.deepcopy(head_lanes["native_fused"])
+        ns = copy.deepcopy(head_lanes["native_split"])
+        nf["wall_seconds"] = 75.0
+        ns["wall_seconds"] = 100.0
+        nf["producer_sha256"] = "c" * 64
+        ns["producer_sha256"] = "c" * 64
+        base["cross_seed_llvm"] = {
+            "seed_backend": "llvm",
+            "output_backend": "mlf-ncg",
+            "native_producer": {
+                "seed_backend": "llvm",
+                "output_backend": "mlf-ncg",
+                "setup_wall_seconds": 95.5,
+            },
+            "lanes": {
+                "native_fused": nf,
+                "native_split": ns,
+            },
+        }
+        out = metrics(base, series="mlf-ncg", from_dispatch=True)
+        cs = out["cross_seed_llvm"]
+        self.assertEqual(cs["seed_backend"], "llvm")
+        self.assertEqual(cs["output_backend"], "mlf-ncg")
+        self.assertEqual(cs["setup_wall_s"], 95.5)
+        self.assertAlmostEqual(cs["ratios"]["fused_ncg_seed_over_llvm_seed"], 60.0 / 75.0, places=5)
+        self.assertAlmostEqual(cs["ratios"]["split_ncg_seed_over_llvm_seed"], 110.0 / 100.0, places=5)
+
+        # Fail closed on llvm series
+        llvm_rep = sample_modern_llvm_report()
+        llvm_rep["cross_seed_llvm"] = copy.deepcopy(base["cross_seed_llvm"])
+        with self.assertRaisesRegex(ValueError, "llvm series rejects cross_seed_llvm"):
+            metrics(llvm_rep, series="llvm", from_dispatch=True)
+
+        # Fail closed on wrong seed_backend / output_backend / IR leakage / missing lane
+        bad_seed = copy.deepcopy(base)
+        bad_seed["cross_seed_llvm"]["seed_backend"] = "mlf-ncg"
+        with self.assertRaises(ValueError):
+            metrics(bad_seed, series="mlf-ncg", from_dispatch=True)
+
+        bad_ir = copy.deepcopy(base)
+        bad_ir["cross_seed_llvm"]["lanes"]["native_fused"]["artifacts"]["program_ll"] = {"bytes": 10}
+        with self.assertRaises(ValueError):
+            metrics(bad_ir, series="mlf-ncg", from_dispatch=True)
+
+        bad_lanes = copy.deepcopy(base)
+        del bad_lanes["cross_seed_llvm"]["lanes"]["native_split"]
+        with self.assertRaises(ValueError):
+            metrics(bad_lanes, series="mlf-ncg", from_dispatch=True)
 
 
 if __name__ == "__main__":
