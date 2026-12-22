@@ -419,7 +419,7 @@ ready.then(async () => {
   assert.equal(charts['chart-wall'].data.datasets.length, 5);
   assert.deepEqual([...charts['chart-wall'].data.datasets[1].data], [80, 60, 60]);
   assert.equal(charts['chart-wall'].options.plugins.cutoverLine.index, 1);
-  assert.deepEqual([...charts['chart-wall'].data.datasets[1].segment.borderDash({ p1DataIndex: 0 })], [5, 4]);
+  assert.deepEqual([...charts['chart-wall'].data.datasets[1].segment.borderDash({ p1DataIndex: 0 })], [4, 4]);
   assert.deepEqual([...charts['chart-wall'].data.datasets[1].segment.borderDash({ p1DataIndex: 1 })], []);
   assert.equal(charts['chart-size'].data.datasets[3].label, 'Hosted fused program.o (MiB)');
   assert.deepEqual([...charts['chart-size'].data.datasets[3].data], [14, 12.5, 12.5]);
@@ -444,6 +444,9 @@ ready.then(async () => {
   await flush();
   assert.equal(elements.get('data-json-link-secondary').style.display, 'none');
   assert.equal(elements.get('chart-title-wall').textContent, '1. 冷构建耗时');
+
+  // KPI cards include inline sparkline SVGs when >= 2 points exist.
+  assert.match(elements.get('kpi-grid').innerHTML, /<div class="kpi-spark"><svg/);
 
   console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, combined view, and continuous trend view.');
 }).catch(err => {
