@@ -33,7 +33,7 @@ const makeButtons = (items, initial) => items.map(value => {
   const classes = new Set(value === initial ? ['active'] : []);
   const handlers = {};
   return {
-    dataset: { series: value, range: value, overlap: value },
+    dataset: { series: value, range: value, overlap: value, lang: value },
     classList: {
       add: cls => classes.add(cls),
       remove: cls => classes.delete(cls),
@@ -48,14 +48,18 @@ const seriesButtons = makeButtons(['continuous', 'combined', 'mlf-ncg', 'llvm'],
 const [btnContinuous, btnCombined, btnNcg, btnLlvm] = seriesButtons;
 const rangeButtons = makeButtons(['20', '50', 'all'], '20');
 const overlapButtons = makeButtons(['common', 'union'], 'common');
+const langButtons = makeButtons(['zh', 'en'], 'zh');
+const [btnLangZh, btnLangEn] = langButtons;
 let fetchImpl = async url => mockResponses[url];
 let failNextChart = false;
 const context = {
   document: {
+    documentElement: { lang: 'zh-CN' },
     querySelectorAll: sel => {
       if (sel === '.series-btn') return seriesButtons;
       if (sel === '.range-select-btn') return rangeButtons;
       if (sel === '.overlap-btn') return overlapButtons;
+      if (sel === '.lang-btn') return langButtons;
       return [];
     },
     getElementById: id => elements.get(id),
@@ -513,7 +517,29 @@ ready.then(async () => {
   assert.match(elements.get('cross-seed-summary').textContent, /Fused 0\.800× \/ Split 1\.100×/);
   assert.match(elements.get('cross-seed-wall-summary').textContent, /Fused GHC\/LLVM\/NCG: 50\.0 \/ 75\.0 \/ 60\.0s/);
 
-  console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, combined view, and continuous trend view.');
+  // 8. Language switch (zh <-> en) updates static controls, chart headers, summaries, tables, and modal.
+  btnLangEn.click();
+  await flush();
+  assert.equal(context.document.documentElement.lang, 'en');
+  assert.equal(btnContinuous.textContent, 'Continuous');
+  assert.equal(btnCombined.textContent, 'Combined');
+  assert.equal(elements.get('chart-title-wall').textContent, '1. Cold build wall time');
+  assert.equal(elements.get('chart-title-cross-seed').textContent, '9. Same-round seed ratio (NCG / LLVM)');
+  assert.equal(elements.get('chart-title-cross-seed-wall').textContent, '10. Same-round multi-seed wall time');
+  assert.equal(charts['chart-cross-seed'].data.datasets[2].label, '1.0× baseline (parity)');
+  assert.equal(charts['chart-cross-seed-wall'].data.datasets[6].label, 'GHC -O2 ref');
+  assert.match(elements.get('cross-seed-summary').textContent, /^Latest /);
+  assert.match(elements.get('table-count').textContent, /^Showing /);
+  assert.match(elements.get('runs-thead').innerHTML, /<th>Message<\/th>/);
+  assert.match(elements.get('kpi-grid').innerHTML, /Same-run baseline/);
+  assert.match(elements.get('meta-updated').textContent, /^Updated:/);
+  btnLangZh.click();
+  await flush();
+  assert.equal(context.document.documentElement.lang, 'zh-CN');
+  assert.equal(btnContinuous.textContent, '连续趋势');
+  assert.equal(elements.get('chart-title-cross-seed-wall').textContent, '10. 同轮不同 seed 绝对耗时');
+
+  console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, combined view, continuous trend view, and zh/en i18n.');
 }).catch(err => {
   console.error(err);
   process.exit(1);
