@@ -456,8 +456,29 @@ ready.then(async () => {
   assert.equal(elements.get('data-json-link-secondary').style.display, 'none');
   assert.equal(elements.get('chart-title-wall').textContent, '1. 冷构建耗时');
 
-  // KPI cards include inline sparkline SVGs when >= 2 points exist.
+  // KPI cards include inline sparkline SVGs and clickable detail attributes.
   assert.match(elements.get('kpi-grid').innerHTML, /<div class="kpi-spark"><svg/);
+  assert.match(elements.get('kpi-grid').innerHTML, /data-open-kpi="hosted_fused"/);
+  assert.match(html, /id="detail-modal"/);
+  assert.match(html, /data-open-chart="chart-wall"/);
+  assert.match(html, /data-open-chart="chart-bdwgc"/);
+
+  // Opening chart and KPI detail modals populates title, stats, explanation, and expanded chart.
+  vm.runInNewContext('openChartModal("chart-wall")', context);
+  assert.equal(elements.get('modal-title').textContent, '1. 冷构建耗时');
+  assert.match(elements.get('modal-stats').innerHTML, /窗口中位数/);
+  assert.match(elements.get('modal-explain').innerHTML, /测的是什么/);
+  assert.ok(charts['modal-canvas']);
+
+  vm.runInNewContext('openKpiModal("hosted_fused")', context);
+  assert.match(elements.get('modal-title').textContent, /Hosted fused/);
+  assert.equal(charts['modal-canvas'].data.datasets.length, 2);
+
+  vm.runInNewContext('stepModal(1)', context);
+  assert.match(elements.get('modal-title').textContent, /Hosted split/);
+
+  vm.runInNewContext('closeModal()', context);
+  assert.equal(vm.runInNewContext('STATE.modal.kind', context), null);
 
   console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, combined view, and continuous trend view.');
 }).catch(err => {
