@@ -942,6 +942,63 @@ class CollectTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             metrics(bad_lanes, series="mlf-ncg", from_dispatch=True)
 
+    def test_pinned_codegen_validation_and_ratios(self):
+        base = sample_ncg_report(compact=True)
+        nf = base["matrix"]["rounds"][0]["head"]["native_fused"]
+        pin_sha = "b58dab38143101ee877f81bdeeb403514900e07a"
+
+        def pin_lane(seed_key: str, wall: float, endpoint: str):
+            run = copy.deepcopy(nf)
+            run["commit_sha"] = pin_sha
+            run["endpoint"] = endpoint
+            run["wall_seconds"] = wall
+            run["stages"] = [
+                {"name": f"pinned-{seed_key}:source-to-object", "wall_seconds": wall - 1.0},
+                {"name": f"pinned-{seed_key}:native-link", "wall_seconds": 1.0},
+            ]
+            return run
+
+        base["pinned_codegen"] = {
+            "schema": "pinned-codegen-v1",
+            "pin_commit": pin_sha,
+            "pin_source_tree_sha256": "1" * 64,
+            "pin_runtime_tree_sha256": "2" * 64,
+            "compiler_runtime_tree_sha256": "3" * 64,
+            "output_backend": "mlf-ncg",
+            "setup_wall_seconds": {"ghc_seed": 0.0, "llvm_seed": 70.0, "ncg_seed": 45.0},
+            "lanes": {
+                "ghc_seed": pin_lane("ghc-seed", 44.0, "crate-plan-v1"),
+                "llvm_seed": pin_lane("llvm-seed", 56.0, "crate-plan-native-v1"),
+                "ncg_seed": pin_lane("ncg-seed", 50.0, "crate-plan-native-v1"),
+            },
+        }
+        out = metrics(base, series="mlf-ncg", from_dispatch=True)
+        pc = out["pinned_codegen"]
+        self.assertEqual(pc["pin_commit"], pin_sha)
+        self.assertEqual(pc["pin_commit_short"], "b58dab3")
+        self.assertEqual(pc["setup_wall_s"]["ncg_seed"], 45.0)
+        self.assertAlmostEqual(pc["ratios"]["ncg_over_llvm_wall"], 50.0 / 56.0, places=5)
+        self.assertAlmostEqual(pc["ratios"]["ncg_over_ghc_wall"], 50.0 / 44.0, places=5)
+        self.assertAlmostEqual(pc["ratios"]["llvm_over_ghc_wall"], 56.0 / 44.0, places=5)
+
+        # Reject on llvm series
+        llvm_rep = sample_modern_llvm_report()
+        llvm_rep["pinned_codegen"] = copy.deepcopy(base["pinned_codegen"])
+        with self.assertRaisesRegex(ValueError, "llvm series rejects pinned_codegen"):
+            metrics(llvm_rep, series="llvm", from_dispatch=True)
+
+        # Reject IR leakage
+        bad_ir = copy.deepcopy(base)
+        bad_ir["pinned_codegen"]["lanes"]["ncg_seed"]["artifacts"]["program_ll"] = {"bytes": 12}
+        with self.assertRaises(ValueError):
+            metrics(bad_ir, series="mlf-ncg", from_dispatch=True)
+
+        # Reject mismatched lane commit_sha
+        bad_sha = copy.deepcopy(base)
+        bad_sha["pinned_codegen"]["lanes"]["llvm_seed"]["commit_sha"] = "a" * 40
+        with self.assertRaises(ValueError):
+            metrics(bad_sha, series="mlf-ncg", from_dispatch=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -233,6 +233,8 @@ def validate_series_report(
     if series == "llvm":
         if "cross_seed_llvm" in report:
             raise ValueError("llvm series rejects cross_seed_llvm metadata")
+        if "pinned_codegen" in report:
+            raise ValueError("llvm series rejects pinned_codegen metadata")
         explicit = any(any(k in obj for k in EXPLICIT_AXIS_KEYS) for _, obj in containers)
         if explicit and has_matrix:
             if head_prod.get("output_backend") != "llvm":
@@ -362,6 +364,8 @@ def validate_series_report(
             expected_proj=expected_proj,
             from_dispatch=from_dispatch,
         )
+    if "pinned_codegen" in report:
+        _validate_pinned_codegen(report["pinned_codegen"])
 
 
 def _validate_cross_seed_llvm(
@@ -475,6 +479,103 @@ def _build_cross_seed_llvm_metrics(
         "ratios": {
             "fused_ncg_seed_over_llvm_seed": round(ncg_fused / llvm_fused, 6) if ncg_fused and llvm_fused else None,
             "split_ncg_seed_over_llvm_seed": round(ncg_split / llvm_split, 6) if ncg_split and llvm_split else None,
+        },
+    }
+
+
+PINNED_CODEGEN_SEEDS = ("ghc_seed", "llvm_seed", "ncg_seed")
+
+
+def _validate_pinned_codegen(pinned: Any) -> None:
+    if not isinstance(pinned, dict):
+        raise ValueError("Invalid pinned_codegen metadata")
+    if pinned.get("schema") != "pinned-codegen-v1":
+        raise ValueError(f"Unsupported pinned_codegen schema: {pinned.get('schema')!r}")
+    pin_commit = pinned.get("pin_commit")
+    if not isinstance(pin_commit, str) or not re.fullmatch(r"[0-9a-f]{40}", pin_commit):
+        raise ValueError("pinned_codegen requires a 40-char hex pin_commit")
+    if pinned.get("output_backend") != "mlf-ncg":
+        raise ValueError("pinned_codegen requires output_backend=='mlf-ncg'")
+    if pinned.get("ncg") is not None or pinned.get("seed_ncg") is not None:
+        raise ValueError("pinned_codegen rejects external NCG tool metadata")
+    lanes = pinned.get("lanes")
+    if not isinstance(lanes, dict) or set(lanes.keys()) != set(PINNED_CODEGEN_SEEDS):
+        raise ValueError("pinned_codegen requires exactly ghc_seed, llvm_seed, and ncg_seed lanes")
+    for seed_key in PINNED_CODEGEN_SEEDS:
+        lane_run = lanes[seed_key]
+        if not isinstance(lane_run, dict):
+            raise ValueError(f"Invalid pinned_codegen lane metadata for {seed_key}")
+        if lane_run.get("ncg") is not None or lane_run.get("seed_ncg") is not None:
+            raise ValueError(f"pinned_codegen.{seed_key} rejects external NCG tool metadata")
+        if lane_run.get("status") != "passed" or lane_run.get("passed") is not True:
+            raise ValueError(f"pinned_codegen requires {seed_key} to pass")
+        if lane_run.get("commit_sha") != pin_commit:
+            raise ValueError(f"pinned_codegen.{seed_key} commit_sha must match pin_commit")
+        if lane_run.get("output_backend") != "mlf-ncg":
+            raise ValueError(f"pinned_codegen.{seed_key} requires output_backend=='mlf-ncg'")
+        if _stage_suffixes(lane_run, fused=True) != FUSED_STAGES_NCG:
+            raise ValueError(f"pinned_codegen.{seed_key} requires {FUSED_STAGES_NCG} stages")
+        artifacts = lane_run.get("artifacts") if isinstance(lane_run.get("artifacts"), dict) else {}
+        if (not _artifact_positive(artifacts, "emlf")
+                or not _artifact_positive(artifacts, "program_o")
+                or "program_ll" in artifacts
+                or "llvm" in artifacts
+                or "objects" in artifacts):
+            raise ValueError(f"pinned_codegen.{seed_key} requires emlf + program_o without LLVM IR")
+        wall = lane_run.get("wall_seconds")
+        if isinstance(wall, bool) or not isinstance(wall, (int, float)) or float(wall) <= 0:
+            raise ValueError(f"pinned_codegen.{seed_key} requires positive wall_seconds")
+
+
+def _build_pinned_codegen_metrics(report: dict[str, Any]) -> dict[str, Any] | None:
+    pinned = report.get("pinned_codegen")
+    if not isinstance(pinned, dict):
+        return None
+    lanes_out: dict[str, Any] = {}
+    for seed_key in PINNED_CODEGEN_SEEDS:
+        run = pinned["lanes"][seed_key]
+        artifacts = run.get("artifacts") or {}
+        wall = float(run["wall_seconds"])
+        gc_raw = run.get("gc")
+        gc_out = None
+        if isinstance(gc_raw, dict):
+            obs = gc_raw.get("observed_allocated_bytes_at_collections")
+            gc_out = {
+                "observed_allocated_gib": bytes_to_gib(int(obs)) if obs is not None else None,
+                "complete_collection_seconds": safe_round(gc_raw.get("complete_collection_seconds")),
+                "world_stopped_seconds": safe_round(gc_raw.get("world_stopped_seconds")),
+                "peak_heap_mib": bytes_to_mib(int(gc_raw["peak_heap_bytes"])) if gc_raw.get("peak_heap_bytes") is not None else None,
+                "collection_count": gc_raw.get("collection_count"),
+            }
+        lanes_out[seed_key] = {
+            "endpoint": run.get("endpoint"),
+            "producer_sha256": run.get("producer_sha256"),
+            "wall_s": safe_round(wall),
+            "cpu_s": safe_round(run.get("cpu_seconds")),
+            "peak_rss_mib": bytes_to_mib(run.get("peak_rss_bytes")),
+            "sampled_process_tree_peak_rss_mib": bytes_to_mib(run.get("sampled_process_tree_peak_rss_bytes")),
+            "binary_mib": bytes_to_mib((artifacts.get("emlf") or {}).get("bytes")),
+            "program_o_mib": bytes_to_mib((artifacts.get("program_o") or {}).get("bytes")),
+            "gc": gc_out,
+        }
+    w_ghc = lanes_out["ghc_seed"]["wall_s"]
+    w_llvm = lanes_out["llvm_seed"]["wall_s"]
+    w_ncg = lanes_out["ncg_seed"]["wall_s"]
+    setup = pinned.get("setup_wall_seconds") if isinstance(pinned.get("setup_wall_seconds"), dict) else {}
+    return {
+        "schema": pinned["schema"],
+        "pin_commit": pinned["pin_commit"],
+        "pin_commit_short": pinned["pin_commit"][:7],
+        "pin_source_tree_sha256": pinned.get("pin_source_tree_sha256"),
+        "pin_runtime_tree_sha256": pinned.get("pin_runtime_tree_sha256"),
+        "compiler_runtime_tree_sha256": pinned.get("compiler_runtime_tree_sha256"),
+        "output_backend": "mlf-ncg",
+        "setup_wall_s": {k: safe_round(setup.get(k)) for k in PINNED_CODEGEN_SEEDS},
+        "lanes": lanes_out,
+        "ratios": {
+            "ncg_over_llvm_wall": round(w_ncg / w_llvm, 6) if w_ncg and w_llvm else None,
+            "ncg_over_ghc_wall": round(w_ncg / w_ghc, 6) if w_ncg and w_ghc else None,
+            "llvm_over_ghc_wall": round(w_llvm / w_ghc, 6) if w_llvm and w_ghc else None,
         },
     }
 
@@ -958,6 +1059,9 @@ def build_entry(
             cross_metrics = _build_cross_seed_llvm_metrics(report, ghc_wall_s=ghc_wall_s, ncg_matrix=matrix)
             if cross_metrics is not None:
                 entry["metrics"]["cross_seed_llvm"] = cross_metrics
+            pinned_metrics = _build_pinned_codegen_metrics(report)
+            if pinned_metrics is not None:
+                entry["metrics"]["pinned_codegen"] = pinned_metrics
     if native_backfill_error:
         entry["native_backfill_error"] = native_backfill_error
     return entry
