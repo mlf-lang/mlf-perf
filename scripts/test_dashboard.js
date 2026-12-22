@@ -27,7 +27,7 @@ const charts = {};
 const fetched = [];
 let mockResponses = {
   './data/history.json': { ok: true, status: 200, json: async () => ({ entries: [legacy, newer] }) },
-  './data/history-ncg.json': { ok: true, status: 200, json: async () => ({ entries: [] }) },
+  './data/history-ncg.json': { ok: true, status: 200, json: async () => ({ schema: 'mlf-perf-history-ncg-v1', backend: 'mlf-ncg', entries: [] }) },
 };
 const makeButtons = (items, initial) => items.map(value => {
   const classes = new Set(value === initial ? ['active'] : []);
@@ -44,7 +44,8 @@ const makeButtons = (items, initial) => items.map(value => {
     click: () => handlers.click(),
   };
 });
-const seriesButtons = makeButtons(['llvm', 'mlf-ncg', 'combined', 'continuous'], 'llvm');
+const seriesButtons = makeButtons(['continuous', 'combined', 'mlf-ncg', 'llvm'], 'continuous');
+const [btnContinuous, btnCombined, btnNcg, btnLlvm] = seriesButtons;
 const rangeButtons = makeButtons(['20', '50', 'all'], '20');
 const overlapButtons = makeButtons(['common', 'union'], 'common');
 let fetchImpl = async url => mockResponses[url];
@@ -78,10 +79,20 @@ const ready = vm.runInNewContext(script, context);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 ready.then(async () => {
+  // Default landing view is continuous, matching button order (continuous first).
+  assert.match(html, /class="range-btn series-btn active" data-series="continuous">连续趋势<\/button>/);
+  assert.ok(btnContinuous.classList.contains('active'));
+  assert.ok(fetched.includes('./data/history.json') && fetched.includes('./data/history-ncg.json'));
+  assert.equal(elements.get('data-json-link').href, './data/history.json');
+  assert.equal(elements.get('data-json-link-secondary').style.display, 'inline');
+
+  // Switch to LLVM to verify legacy series, gaps, and artifact labels.
+  btnLlvm.click();
+  await flush();
   assert.equal(elements.get('empty-state').textContent, undefined);
-  assert.equal(fetched[0], './data/history.json');
   assert.equal(elements.get('data-json-link').href, './data/history.json');
   assert.equal(elements.get('data-json-link').textContent, 'history.json ↗');
+  assert.equal(elements.get('data-json-link-secondary').style.display, 'none');
   assert.match(elements.get('kpi-grid').innerHTML, />0\.00%<\/span>/);
   const wall = charts['chart-wall'];
   assert.equal(wall.options.spanGaps, false);
@@ -157,7 +168,7 @@ ready.then(async () => {
     ? new Promise(resolve => { resolveDelayed = resolve; })
     : Promise.resolve(mockResponses[url]));
   const chartSizeBefore = charts['chart-size'];
-  seriesButtons[1].click();
+  btnNcg.click();
   assert.equal(elements.get('dashboard').style.display, 'none');
   assert.equal(elements.get('meta-updated').textContent, '正在加载基准数据…');
   rangeButtons[1].click();
@@ -169,8 +180,8 @@ ready.then(async () => {
   assert.equal(fetched[fetched.length - 1], './data/history-ncg.json');
   assert.equal(elements.get('data-json-link').href, './data/history-ncg.json');
   assert.equal(elements.get('data-json-link').textContent, 'history-ncg.json ↗');
-  assert.ok(seriesButtons[1].classList.contains('active'));
-  assert.ok(!seriesButtons[0].classList.contains('active'));
+  assert.ok(btnNcg.classList.contains('active'));
+  assert.ok(!btnLlvm.classList.contains('active'));
   assert.equal(elements.get('dashboard').style.display, 'block');
   assert.equal(elements.get('empty-state').style.display, 'none');
   assert.equal(charts['chart-size'].data.datasets[3].label, 'Hosted fused program.o (MiB)');
@@ -187,8 +198,8 @@ ready.then(async () => {
   fetchImpl = url => (url === './data/history-ncg.json'
     ? new Promise(resolve => { resolveLateNcg = resolve; })
     : Promise.resolve(mockResponses[url]));
-  seriesButtons[1].click();
-  seriesButtons[0].click();
+  btnNcg.click();
+  btnLlvm.click();
   await flush();
   assert.equal(elements.get('data-json-link').href, './data/history.json');
   assert.equal(charts['chart-size'].data.datasets[3].label, 'Hosted fused program.ll (MiB)');
@@ -204,7 +215,7 @@ ready.then(async () => {
     status: 200,
     json: async () => ({ schema: 'mlf-perf-history-v1', updated_at: null, entries: [ncgEntry] }),
   };
-  seriesButtons[1].click();
+  btnNcg.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'none');
   assert.equal(elements.get('meta-updated').textContent, '加载失败');
@@ -216,14 +227,14 @@ ready.then(async () => {
     status: 200,
     json: async () => ({ schema: 'mlf-perf-history-ncg-v1', backend: 'mlf-ncg', updated_at: null, entries: [] }),
   };
-  seriesButtons[1].click();
+  btnNcg.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'none');
   assert.equal(elements.get('empty-state').style.display, 'block');
   assert.match(elements.get('empty-state').innerHTML, /mlf-ncg/);
 
   mockResponses['./data/history-ncg.json'] = { ok: false, status: 404, json: async () => ({}) };
-  seriesButtons[1].click();
+  btnNcg.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'none');
   assert.equal(elements.get('empty-state').style.display, 'block');
@@ -231,14 +242,14 @@ ready.then(async () => {
 
   // 3. HTTP 500 error names docs/data/history-ncg.json and resets meta-updated.
   mockResponses['./data/history-ncg.json'] = { ok: false, status: 500, json: async () => ({}) };
-  seriesButtons[1].click();
+  btnNcg.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'none');
   assert.equal(elements.get('meta-updated').textContent, '加载失败');
   assert.match(elements.get('empty-state').textContent, /docs\/data\/history-ncg\.json.*500/);
 
   // 4. Switching back to LLVM restores historical view cleanly.
-  seriesButtons[0].click();
+  btnLlvm.click();
   await flush();
   assert.equal(elements.get('data-json-link').href, './data/history.json');
   assert.equal(elements.get('dashboard').style.display, 'block');
@@ -259,7 +270,7 @@ ready.then(async () => {
     }),
   };
   failNextChart = true;
-  seriesButtons[1].click();
+  btnNcg.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'none');
   assert.equal(elements.get('kpi-grid').innerHTML, '');
@@ -318,7 +329,7 @@ ready.then(async () => {
     json: async () => ({ schema: 'mlf-perf-history-ncg-v1', backend: 'mlf-ncg', updated_at: '2026-12-22T00:05:00Z', entries: [pairedNcg, ncgOnly] }),
   };
 
-  seriesButtons[2].click();
+  btnCombined.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'block');
   assert.equal(elements.get('combined-filter-group').style.display, 'inline-flex');
@@ -352,8 +363,8 @@ ready.then(async () => {
   fetchImpl = url => (url === './data/history-ncg.json'
     ? new Promise(resolve => { resolveLateCombined = resolve; })
     : Promise.resolve(mockResponses[url]));
-  seriesButtons[2].click();
-  seriesButtons[0].click();
+  btnCombined.click();
+  btnLlvm.click();
   await flush();
   assert.equal(elements.get('combined-filter-group').style.display, 'none');
   assert.equal(elements.get('data-json-link-secondary').style.display, 'none');
@@ -370,14 +381,14 @@ ready.then(async () => {
     status: 200,
     json: async () => ({ schema: 'mlf-perf-history-v1', entries: [pairedNcg] }),
   };
-  seriesButtons[2].click();
+  btnCombined.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'none');
   assert.equal(elements.get('meta-updated').textContent, '加载失败');
   assert.match(elements.get('empty-state').textContent, /invalid mlf-ncg history schema/);
 
   mockResponses['./data/history-ncg.json'] = { ok: false, status: 404, json: async () => ({}) };
-  seriesButtons[2].click();
+  btnCombined.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'none');
   assert.equal(elements.get('empty-state').style.display, 'block');
@@ -392,7 +403,7 @@ ready.then(async () => {
   mockResponses['./data/history-ncg.json'] = { ok: true, status: 200, json: async () => realNcg };
   overlapButtons[0].click();
   rangeButtons[2].click();
-  seriesButtons[2].click();
+  btnCombined.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'block');
   assert.equal(charts['chart-wall'].data.labels.length, realCommonCount);
@@ -409,7 +420,7 @@ ready.then(async () => {
     status: 200,
     json: async () => ({ schema: 'mlf-perf-history-ncg-v1', backend: 'mlf-ncg', updated_at: '2026-12-22T00:05:00Z', entries: [pairedNcg, ncgOnly] }),
   };
-  seriesButtons[3].click();
+  btnContinuous.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'block');
   assert.equal(elements.get('combined-filter-group').style.display, 'none');
@@ -431,7 +442,7 @@ ready.then(async () => {
   // Real repo history files load cleanly in continuous mode.
   mockResponses['./data/history.json'] = { ok: true, status: 200, json: async () => realLlvm };
   mockResponses['./data/history-ncg.json'] = { ok: true, status: 200, json: async () => realNcg };
-  seriesButtons[3].click();
+  btnContinuous.click();
   await flush();
   assert.equal(elements.get('dashboard').style.display, 'block');
   assert.equal(charts['chart-wall'].data.labels.length, realLlvm.entries.length);
@@ -440,7 +451,7 @@ ready.then(async () => {
   assert.equal(charts['chart-wall'].options.plugins.cutoverLine.index, expectedCutover);
 
   // Switching back to LLVM restores single-backend header and hides secondary JSON link.
-  seriesButtons[0].click();
+  btnLlvm.click();
   await flush();
   assert.equal(elements.get('data-json-link-secondary').style.display, 'none');
   assert.equal(elements.get('chart-title-wall').textContent, '1. 冷构建耗时');

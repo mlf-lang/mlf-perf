@@ -701,10 +701,10 @@
 
     <div class="control-bar">
       <div class="range-group" role="group" aria-label="后端曲线切换">
-        <button class="range-btn series-btn active" data-series="llvm">LLVM (历史基线)</button>
-        <button class="range-btn series-btn" data-series="mlf-ncg">mlf-ncg (Direct Native)</button>
+        <button class="range-btn series-btn active" data-series="continuous">连续趋势</button>
         <button class="range-btn series-btn" data-series="combined">合并对比</button>
-        <button class="range-btn series-btn" data-series="continuous">连续趋势</button>
+        <button class="range-btn series-btn" data-series="mlf-ncg">mlf-ncg (Direct Native)</button>
+        <button class="range-btn series-btn" data-series="llvm">LLVM (历史基线)</button>
       </div>
       <div class="toolbar-controls">
         <div class="range-group" id="combined-filter-group" role="group" aria-label="提交对齐过滤" style="display:none;">
@@ -842,7 +842,7 @@
 
   <script>
     const STATE = {
-      series: 'llvm',
+      series: 'continuous',
       theme: 'dark',
       allEntries: [],
       combinedEntries: [],
@@ -2533,7 +2533,7 @@
       }
     }
 
-    loadSeries('llvm');
+    loadSeries('continuous');
   </script>
 </body>
 </html>
