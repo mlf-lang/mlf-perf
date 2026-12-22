@@ -1,123 +1,318 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MLF Frozen Build Performance</title>
+  <title>MLF Perf — Frozen Build Benchmarks</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
-    :root {
-      --bg: #0b1020;
-      --panel: #121930;
-      --panel-2: #17203d;
-      --border: #25325a;
-      --text: #e6ecff;
-      --muted: #93a3c7;
-      --accent: #60a5fa;
-      --accent-2: #a78bfa;
-      --native: #22d3ee;
+    :root,
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #09090b;
+      --surface: #0f0f12;
+      --surface-2: #151519;
+      --surface-hover: #1b1b20;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f4f4f5;
+      --text-2: #a1a1aa;
+      --muted: #71717a;
+      --seg-active-bg: #f4f4f5;
+      --seg-active-fg: #09090b;
       --good: #34d399;
+      --good-bg: rgba(52, 211, 153, 0.11);
+      --good-bd: rgba(52, 211, 153, 0.28);
       --bad: #f87171;
+      --bad-bg: rgba(248, 113, 113, 0.11);
+      --bad-bd: rgba(248, 113, 113, 0.28);
       --warn: #fbbf24;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --warn-bg: rgba(251, 191, 36, 0.11);
+      --warn-bd: rgba(251, 191, 36, 0.28);
+      --neutral-bg: rgba(255, 255, 255, 0.05);
+      --neutral-bd: rgba(255, 255, 255, 0.1);
+      --bar-track: rgba(255, 255, 255, 0.06);
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --surface-2: #f4f4f5;
+      --surface-hover: #efefef;
+      --border: rgba(9, 9, 11, 0.09);
+      --border-strong: rgba(9, 9, 11, 0.18);
+      --text: #09090b;
+      --text-2: #52525b;
+      --muted: #71717a;
+      --seg-active-bg: #09090b;
+      --seg-active-fg: #fafafa;
+      --good: #059669;
+      --good-bg: rgba(5, 150, 105, 0.09);
+      --good-bd: rgba(5, 150, 105, 0.24);
+      --bad: #dc2626;
+      --bad-bg: rgba(220, 38, 38, 0.08);
+      --bad-bd: rgba(220, 38, 38, 0.24);
+      --warn: #b45309;
+      --warn-bg: rgba(217, 119, 6, 0.09);
+      --warn-bd: rgba(217, 119, 6, 0.25);
+      --neutral-bg: rgba(9, 9, 11, 0.04);
+      --neutral-bd: rgba(9, 9, 11, 0.1);
+      --bar-track: rgba(9, 9, 11, 0.06);
     }
 
     * { box-sizing: border-box; }
 
     body {
       margin: 0;
-      background: radial-gradient(circle at top, #131c38 0%, var(--bg) 52%);
+      background: var(--bg);
       color: var(--text);
       font-family: var(--sans);
+      font-size: 14px;
       line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       min-height: 100vh;
     }
 
     a {
-      color: var(--accent);
+      color: var(--text-2);
       text-decoration: none;
+      transition: color 0.15s;
     }
-    a:hover { text-decoration: underline; }
+    a:hover { color: var(--text); }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.86em;
+      background: var(--neutral-bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+      color: var(--text);
+    }
 
     .container {
-      max-width: 1440px;
+      max-width: 1380px;
       margin: 0 auto;
-      padding: 28px 20px 48px;
+      padding: 20px 24px 64px;
     }
 
+    /* ── Header ─────────────────────────────────────────────── */
     header {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: flex-end;
+      align-items: center;
       gap: 16px;
-      margin-bottom: 24px;
       padding-bottom: 18px;
       border-bottom: 1px solid var(--border);
     }
 
-    .title-block h1 {
-      margin: 0 0 6px;
-      font-size: 1.75rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
     }
 
-    .subtitle {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.94rem;
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      flex: 0 0 auto;
+      border-radius: 7px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
     }
 
-    .subtitle code {
-      font-family: var(--mono);
-      background: rgba(96, 165, 250, 0.12);
-      border: 1px solid rgba(96, 165, 250, 0.25);
-      border-radius: 5px;
-      padding: 1px 6px;
-      font-size: 0.86em;
-      color: #cfe3ff;
-    }
-
-    .header-meta {
+    .brand-copy {
       display: flex;
       flex-direction: column;
-      align-items: flex-end;
-      gap: 6px;
-      font-size: 0.85rem;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .spec-pill {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--text-2);
+      background: var(--neutral-bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 8px;
+      white-space: nowrap;
+    }
+
+    .meta-updated {
+      font-size: 0.78rem;
       color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
     }
 
     .header-links {
       display: flex;
+      align-items: center;
       gap: 12px;
-      flex-wrap: wrap;
+      font-size: 0.78rem;
+      font-family: var(--mono);
     }
 
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-2);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    /* ── Control Bar ────────────────────────────────────────── */
+    .control-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 0 18px;
+    }
+
+    .toolbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .range-group {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .range-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-2);
+      font-family: var(--sans);
+      font-size: 0.79rem;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s, color 0.14s;
+    }
+
+    .range-btn:hover {
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+
+    .range-btn.active {
+      background: var(--seg-active-bg);
+      color: var(--seg-active-fg);
+      font-weight: 600;
+    }
+
+    .range-summary-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── KPI Grid ───────────────────────────────────────────── */
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 14px;
+      gap: 12px;
       margin-bottom: 24px;
     }
 
     .kpi-card {
-      background: linear-gradient(180deg, var(--panel-2) 0%, var(--panel) 100%);
+      position: relative;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 16px 14px;
+      border-radius: 10px;
+      padding: 14px 15px 12px;
       display: flex;
       flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+      transition: border-color 0.15s;
+    }
+    .kpi-card:hover { border-color: var(--border-strong); }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 8px;
     }
 
     .kpi-label {
-      font-size: 0.78rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.72rem;
+      color: var(--text-2);
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex: 0 0 auto;
     }
 
     .kpi-main {
@@ -125,129 +320,114 @@
       align-items: baseline;
       justify-content: space-between;
       gap: 8px;
+      margin-top: 2px;
     }
 
     .kpi-value {
-      font-size: 1.48rem;
-      font-weight: 700;
+      font-family: var(--mono);
+      font-size: 1.5rem;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
     }
 
     .delta-pill {
       font-family: var(--mono);
-      font-size: 0.75rem;
+      font-size: 0.69rem;
       font-weight: 600;
-      padding: 3px 7px;
-      border-radius: 999px;
+      padding: 2px 6px;
+      border-radius: 5px;
       white-space: nowrap;
+      border: 1px solid transparent;
     }
 
     .delta-good {
-      background: rgba(52, 211, 153, 0.15);
+      background: var(--good-bg);
       color: var(--good);
-      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-color: var(--good-bd);
     }
 
     .delta-bad {
-      background: rgba(248, 113, 113, 0.15);
+      background: var(--bad-bg);
       color: var(--bad);
-      border: 1px solid rgba(248, 113, 113, 0.35);
-    }
-
-    .delta-neutral {
-      background: rgba(147, 163, 199, 0.14);
-      color: var(--muted);
-      border: 1px solid rgba(147, 163, 199, 0.25);
-    }
-
-    .kpi-sub {
-      font-size: 0.8rem;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 18px;
-    }
-
-    .toolbar-info {
-      font-size: 0.88rem;
-      color: var(--muted);
-    }
-
-    .toolbar-controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
+      border-color: var(--bad-bd);
     }
 
     .delta-warn {
-      background: rgba(251, 191, 36, 0.14);
+      background: var(--warn-bg);
       color: var(--warn);
-      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-color: var(--warn-bd);
     }
 
-    .sub-val {
+    .delta-neutral {
+      background: var(--neutral-bg);
+      color: var(--muted);
+      border-color: var(--neutral-bd);
+    }
+
+    .kpi-sub {
+      font-size: 0.73rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.4;
+      min-height: 1.4em;
+    }
+
+    .kpi-spark {
+      margin-top: 4px;
+      height: 26px;
+      width: 100%;
+    }
+    .kpi-spark svg {
       display: block;
-      font-size: 0.72rem;
+      width: 100%;
+      height: 26px;
+      overflow: visible;
+    }
+
+    /* ── Sections & Charts ──────────────────────────────────── */
+    .section-eyebrow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 26px 0 10px;
+      font-family: var(--mono);
+      font-size: 0.71rem;
       color: var(--muted);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
     }
-
-    .range-group {
-      display: inline-flex;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 3px;
-      gap: 3px;
-    }
-
-    .range-btn {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      font-size: 0.84rem;
-      font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: background 0.15s, color 0.15s;
-    }
-
-    .range-btn:hover {
-      color: var(--text);
-      background: rgba(255, 255, 255, 0.05);
-    }
-
-    .range-btn.active {
-      background: var(--accent);
-      color: #081022;
+    .section-eyebrow .line {
+      flex: 1 1 auto;
+      height: 1px;
+      background: var(--border);
     }
 
     .charts-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 18px;
-      margin-bottom: 28px;
+      gap: 12px;
     }
 
     .chart-card {
       min-width: 0;
-      background: var(--panel);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 18px 18px;
+      border-radius: 10px;
+      padding: 16px 18px 14px;
+      transition: border-color 0.15s;
+    }
+    .chart-card:hover { border-color: var(--border-strong); }
+
+    .chart-card.full-span {
+      grid-column: 1 / -1;
     }
 
     .chart-header {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: baseline;
       gap: 8px;
@@ -256,42 +436,90 @@
 
     .chart-title {
       margin: 0;
-      font-size: 0.98rem;
+      font-size: 0.9rem;
       font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text);
     }
 
     .chart-unit {
-      font-size: 0.77rem;
+      font-size: 0.73rem;
       color: var(--muted);
+      font-variant-numeric: tabular-nums;
     }
 
     .chart-wrap {
       position: relative;
-      height: 290px;
+      height: 270px;
       width: 100%;
     }
 
+    .chart-wrap.hero {
+      height: 340px;
+    }
+
+    .chart-wrap.compact {
+      height: 250px;
+    }
+
+    .chart-hint {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    /* ── Table ──────────────────────────────────────────────── */
     .table-card {
-      background: var(--panel);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 10px;
       overflow: hidden;
+      margin-top: 12px;
     }
 
     .table-header {
-      padding: 16px 18px;
+      padding: 14px 16px;
       border-bottom: 1px solid var(--border);
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
     }
 
+    .table-title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
     .table-header h2 {
       margin: 0;
-      font-size: 1.02rem;
+      font-size: 0.92rem;
       font-weight: 600;
+      letter-spacing: -0.01em;
     }
+
+    .table-tools {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .search-input {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      padding: 6px 10px;
+      width: 220px;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .search-input::placeholder { color: var(--muted); }
+    .search-input:focus { border-color: var(--border-strong); background: var(--surface); }
 
     .table-scroll {
       overflow-x: auto;
@@ -300,143 +528,220 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.83rem;
+      font-size: 0.79rem;
       font-variant-numeric: tabular-nums;
     }
 
     th, td {
-      padding: 10px 12px;
+      padding: 9px 12px;
       text-align: left;
-      border-bottom: 1px solid rgba(37, 50, 90, 0.7);
+      border-bottom: 1px solid var(--border);
       white-space: nowrap;
+      vertical-align: middle;
     }
 
     th {
       color: var(--muted);
-      font-weight: 600;
-      font-size: 0.75rem;
+      font-family: var(--mono);
+      font-weight: 500;
+      font-size: 0.68rem;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
-      background: rgba(255, 255, 255, 0.02);
+      letter-spacing: 0.05em;
+      background: var(--surface-2);
+      user-select: none;
     }
 
-    tr:hover td {
-      background: rgba(96, 165, 250, 0.05);
+    th.sortable {
+      cursor: pointer;
+      transition: color 0.12s;
     }
+    th.sortable:hover { color: var(--text); }
+    th.sort-active { color: var(--text); }
+
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: var(--surface-hover); }
 
     .sha-link {
       font-family: var(--mono);
-      font-weight: 600;
-      background: rgba(96, 165, 250, 0.12);
-      border: 1px solid rgba(96, 165, 250, 0.25);
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text);
+      background: var(--neutral-bg);
+      border: 1px solid var(--border);
       border-radius: 5px;
       padding: 2px 6px;
+      display: inline-block;
     }
+    .sha-link:hover { border-color: var(--border-strong); }
 
     .msg-cell {
-      max-width: 260px;
+      max-width: 240px;
       overflow: hidden;
       text-overflow: ellipsis;
-      color: var(--text);
+      color: var(--text-2);
+    }
+
+    .metric-cell {
+      position: relative;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+    }
+
+    .micro-bar {
+      margin-top: 3px;
+      width: 72px;
+      height: 2px;
+      border-radius: 999px;
+      background: var(--bar-track);
+      overflow: hidden;
+    }
+    .micro-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    .sub-val {
+      display: block;
+      font-family: var(--mono);
+      font-size: 0.69rem;
+      color: var(--muted);
+      margin-top: 1px;
     }
 
     .badge {
       display: inline-block;
       font-family: var(--mono);
-      font-size: 0.72rem;
-      padding: 2px 7px;
-      border-radius: 999px;
+      font-size: 0.66rem;
+      padding: 1px 6px;
+      border-radius: 4px;
       border: 1px solid var(--border);
       color: var(--muted);
-      background: rgba(255, 255, 255, 0.04);
+      background: var(--neutral-bg);
     }
 
-    .badge-dispatch { color: #93c5fd; border-color: rgba(96, 165, 250, 0.35); }
-    .badge-schedule { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); }
-    .badge-manual { color: #fcd34d; border-color: rgba(251, 191, 36, 0.35); }
-    .badge-llvm { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); }
-    .badge-ncg { color: #67e8f9; border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.1); }
+    .badge-dispatch { color: #5b9df9; border-color: rgba(91, 157, 249, 0.28); background: rgba(91, 157, 249, 0.08); }
+    .badge-schedule { color: #a78bfa; border-color: rgba(167, 139, 250, 0.28); background: rgba(167, 139, 250, 0.08); }
+    .badge-manual { color: #d99a29; border-color: rgba(217, 154, 41, 0.3); background: rgba(217, 154, 41, 0.08); }
+    .badge-llvm { color: #a78bfa; border-color: rgba(167, 139, 250, 0.3); background: rgba(167, 139, 250, 0.08); }
+    .badge-ncg { color: #22c9df; border-color: rgba(34, 201, 223, 0.35); background: rgba(34, 201, 223, 0.1); }
 
     .empty-state {
-      background: var(--panel);
-      border: 1px dashed var(--border);
-      border-radius: 12px;
-      padding: 48px 24px;
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: 10px;
+      padding: 56px 24px;
       text-align: center;
-      color: var(--muted);
+      color: var(--text-2);
+      margin-top: 8px;
     }
 
-    @media (max-width: 1280px) {
+    .mono-link {
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      color: var(--text-2);
+      border-bottom: 1px solid var(--border);
+    }
+    .mono-link:hover { color: var(--text); border-bottom-color: var(--border-strong); }
+
+    @media (max-width: 1200px) {
       .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
 
-    @media (max-width: 1080px) {
+    @media (max-width: 960px) {
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .charts-grid { grid-template-columns: 1fr; }
+      .chart-card.full-span { grid-column: auto; }
+      .container { padding: 16px 14px 48px; }
     }
 
     @media (max-width: 640px) {
       .kpi-grid { grid-template-columns: 1fr; }
-      .header-meta { align-items: flex-start; }
+      .search-input { width: 100%; }
+      .control-bar { align-items: flex-start; }
     }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <div class="title-block">
-        <h1>MLF Frozen Build Performance</h1>
-        <p class="subtitle">
-          <code>ubuntu-24.04</code> 单核冷构建，计时含最终链接。每次提交展示一轮趋势数据，点击图例可切换曲线。
-        </p>
-      </div>
-      <div class="header-meta">
-        <div class="range-group" role="group" aria-label="后端曲线切换">
-          <button class="range-btn series-btn active" data-series="llvm">LLVM (历史基线)</button>
-          <button class="range-btn series-btn" data-series="mlf-ncg">mlf-ncg (Direct Native)</button>
-          <button class="range-btn series-btn" data-series="combined">合并对比</button>
-          <button class="range-btn series-btn" data-series="continuous">连续趋势</button>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.35"/>
+            <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="8" cy="8" r="2.2" fill="currentColor"/>
+          </svg>
+        </span>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1>MLF Perf</h1>
+            <span class="spec-pill">Frozen 108 · ubuntu-24.04 · 1 vCPU</span>
+          </div>
+          <div class="meta-updated" id="meta-updated">正在加载基准数据…</div>
         </div>
+      </div>
+
+      <div class="header-actions">
         <div class="header-links">
-          <a href="https://github.com/mlf-lang/mlf" target="_blank" rel="noopener">mlf-lang/mlf ↗</a>
-          <a href="https://github.com/mlf-lang/mlf-perf" target="_blank" rel="noopener">mlf-lang/mlf-perf ↗</a>
+          <a href="https://github.com/mlf-lang/mlf" target="_blank" rel="noopener">mlf ↗</a>
+          <a href="https://github.com/mlf-lang/mlf-perf" target="_blank" rel="noopener">mlf-perf ↗</a>
           <a id="data-json-link" href="./data/history.json" target="_blank" rel="noopener">history.json ↗</a>
           <a id="data-json-link-secondary" href="./data/history-ncg.json" target="_blank" rel="noopener" style="display:none;">history-ncg.json ↗</a>
         </div>
-        <div id="meta-updated">正在加载基准数据…</div>
+        <button class="icon-btn" id="theme-toggle" type="button" title="切换深色/浅色主题" aria-label="切换深色/浅色主题">
+          <svg id="theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg id="theme-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
       </div>
     </header>
+
+    <div class="control-bar">
+      <div class="range-group" role="group" aria-label="后端曲线切换">
+        <button class="range-btn series-btn active" data-series="llvm">LLVM (历史基线)</button>
+        <button class="range-btn series-btn" data-series="mlf-ncg">mlf-ncg (Direct Native)</button>
+        <button class="range-btn series-btn" data-series="combined">合并对比</button>
+        <button class="range-btn series-btn" data-series="continuous">连续趋势</button>
+      </div>
+      <div class="toolbar-controls">
+        <div class="range-group" id="combined-filter-group" role="group" aria-label="提交对齐过滤" style="display:none;">
+          <button class="range-btn overlap-btn active" data-overlap="common">仅共同提交</button>
+          <button class="range-btn overlap-btn" data-overlap="union">全部并集</button>
+        </div>
+        <div class="range-group" role="group" aria-label="时间范围切换">
+          <button class="range-btn range-select-btn active" data-range="20">最近 20</button>
+          <button class="range-btn range-select-btn" data-range="50">最近 50</button>
+          <button class="range-btn range-select-btn" data-range="100">最近 100</button>
+          <button class="range-btn range-select-btn" data-range="all">全部</button>
+        </div>
+      </div>
+    </div>
 
     <div id="empty-state" class="empty-state" style="display:none;"></div>
 
     <div id="dashboard" style="display:none;">
-      <section class="kpi-grid" id="kpi-grid"></section>
-
-      <div class="toolbar">
-        <div class="toolbar-info" id="range-summary"></div>
-        <div class="toolbar-controls">
-          <div class="range-group" id="combined-filter-group" role="group" aria-label="提交对齐过滤" style="display:none;">
-            <button class="range-btn overlap-btn active" data-overlap="common">仅共同提交</button>
-            <button class="range-btn overlap-btn" data-overlap="union">全部并集</button>
-          </div>
-          <div class="range-group" role="group" aria-label="时间范围切换">
-            <button class="range-btn range-select-btn active" data-range="20">最近 20</button>
-            <button class="range-btn range-select-btn" data-range="50">最近 50</button>
-            <button class="range-btn range-select-btn" data-range="100">最近 100</button>
-            <button class="range-btn range-select-btn" data-range="all">全部</button>
-          </div>
-        </div>
+      <div class="range-summary-bar">
+        <span id="range-summary"></span>
+        <span class="chart-hint">悬停图例高亮单线 · 点击图例显示/隐藏</span>
       </div>
 
+      <section class="kpi-grid" id="kpi-grid"></section>
+
       <section class="charts-grid">
-        <div class="chart-card">
+        <div class="chart-card full-span">
           <div class="chart-header">
             <h3 class="chart-title" id="chart-title-wall">1. 冷构建耗时</h3>
             <span class="chart-unit" id="chart-unit-wall">秒 · 含 GHC 参考线</span>
           </div>
-          <div class="chart-wrap"><canvas id="chart-wall"></canvas></div>
+          <div class="chart-wrap hero"><canvas id="chart-wall"></canvas></div>
         </div>
+      </section>
 
+      <div class="section-eyebrow"><span>01 / 比率与配对</span><span class="line"></span></div>
+      <section class="charts-grid">
         <div class="chart-card">
           <div class="chart-header">
             <h3 class="chart-title" id="chart-title-ratio">2. MLF / GHC 耗时比</h3>
@@ -452,7 +757,10 @@
           </div>
           <div class="chart-wrap"><canvas id="chart-pairs"></canvas></div>
         </div>
+      </section>
 
+      <div class="section-eyebrow"><span>02 / 资源与产物</span><span class="line"></span></div>
+      <section class="charts-grid">
         <div class="chart-card">
           <div class="chart-header">
             <h3 class="chart-title" id="chart-title-cpu">4. CPU 时间</h3>
@@ -485,20 +793,26 @@
           <div class="chart-wrap"><canvas id="chart-rts"></canvas></div>
         </div>
 
-        <div class="chart-card">
+        <div class="chart-card full-span">
           <div class="chart-header">
             <h3 class="chart-title" id="chart-title-bdwgc">8. Native split GC 分配下界与耗时</h3>
             <span class="chart-unit" id="chart-unit-bdwgc">左轴：≥GiB (collection 边界) · 右轴：秒 (s)</span>
           </div>
-          <div class="chart-wrap"><canvas id="chart-bdwgc"></canvas></div>
+          <div class="chart-wrap compact"><canvas id="chart-bdwgc"></canvas></div>
         </div>
       </section>
 
+      <div class="section-eyebrow"><span>03 / 运行记录</span><span class="line"></span></div>
       <section class="table-card">
         <div class="table-header">
-          <h2 id="table-title">最近运行记录</h2>
-          <span class="chart-unit" id="table-subtitle">B 为 Hosted fused，C 为 Native split。括号内为相对 GHC 耗时比。</span>
-          <span class="chart-unit" id="table-count"></span>
+          <div class="table-title-block">
+            <h2 id="table-title">最近运行记录</h2>
+            <span class="chart-unit" id="table-subtitle">B 为 Hosted fused，C 为 Native split。括号内为相对 GHC 耗时比。</span>
+          </div>
+          <div class="table-tools">
+            <input id="table-search" class="search-input" type="search" placeholder="筛选 commit / 提交信息…" aria-label="筛选运行记录" />
+            <span class="chart-unit" id="table-count"></span>
+          </div>
         </div>
         <div class="table-scroll">
           <table>
@@ -529,14 +843,86 @@
   <script>
     const STATE = {
       series: 'llvm',
+      theme: 'dark',
       allEntries: [],
       combinedEntries: [],
+      visibleRows: [],
       overlapOnly: true,
       range: '20',
+      search: '',
+      sort: { key: 'index', dir: 'desc' },
       charts: {},
       loadToken: 0,
       loading: false,
     };
+
+    const THEMES = {
+      dark: {
+        emlf: '#5b9df9',
+        emlfFill: 'rgba(91, 157, 249, 0.10)',
+        native: '#22c9df',
+        nativeFill: 'rgba(34, 201, 223, 0.10)',
+        hostedSplit: '#34c78a',
+        nativeFused: '#ec6fa2',
+        ghc: '#d99a29',
+        ll: '#9b8afb',
+        nativeLl: '#c084fc',
+        gcComplete: '#f59e42',
+        gcStopped: '#f87171',
+        grid: 'rgba(255, 255, 255, 0.06)',
+        crosshair: 'rgba(255, 255, 255, 0.16)',
+        tick: '#71717a',
+        legendText: '#a1a1aa',
+        tooltipBg: 'rgba(15, 15, 18, 0.96)',
+        tooltipBorder: 'rgba(255, 255, 255, 0.14)',
+        tooltipTitle: '#f4f4f5',
+        tooltipBody: '#a1a1aa',
+        baseline: 'rgba(161, 161, 170, 0.45)',
+        cutoverStroke: 'rgba(34, 201, 223, 0.55)',
+        cutoverBg: 'rgba(9, 9, 11, 0.88)',
+        cutoverText: '#67e8f9',
+      },
+      light: {
+        emlf: '#2563eb',
+        emlfFill: 'rgba(37, 99, 235, 0.08)',
+        native: '#0891b2',
+        nativeFill: 'rgba(8, 145, 178, 0.08)',
+        hostedSplit: '#059669',
+        nativeFused: '#db2777',
+        ghc: '#b45309',
+        ll: '#7c3aed',
+        nativeLl: '#9333ea',
+        gcComplete: '#d97706',
+        gcStopped: '#dc2626',
+        grid: 'rgba(9, 9, 11, 0.06)',
+        crosshair: 'rgba(9, 9, 11, 0.16)',
+        tick: '#71717a',
+        legendText: '#52525b',
+        tooltipBg: 'rgba(255, 255, 255, 0.98)',
+        tooltipBorder: 'rgba(9, 9, 11, 0.12)',
+        tooltipTitle: '#09090b',
+        tooltipBody: '#52525b',
+        baseline: 'rgba(82, 82, 91, 0.45)',
+        cutoverStroke: 'rgba(8, 145, 178, 0.5)',
+        cutoverBg: 'rgba(250, 250, 250, 0.92)',
+        cutoverText: '#0e7490',
+      },
+    };
+
+    function palette() {
+      return THEMES[STATE.theme] || THEMES.dark;
+    }
+
+    function seriesDefs() {
+      const c = palette();
+      return [
+        ['ghc', 'GHC -O2', c.ghc],
+        ['hosted_fused', 'Hosted fused', c.emlf],
+        ['hosted_split', 'Hosted split', c.hostedSplit],
+        ['native_fused', 'Native fused', c.nativeFused],
+        ['native_split', 'Native split', c.native],
+      ];
+    }
 
     const CHART_HEADERS_SINGLE = {
       wall: ['1. 冷构建耗时', '秒 · 含 GHC 参考线'],
@@ -570,74 +956,6 @@
       rts: ['7. GHC RTS 确定性分配量（连续趋势）', 'GiB（Hosted fused 与 GHC -O2）'],
       bdwgc: ['8. Native split GC 分配下界与耗时（连续趋势）', '左轴：≥GiB · 右轴：秒 (s)'],
     };
-
-    const cutoverLinePlugin = {
-      id: 'cutoverLine',
-      afterDatasetsDraw(chart, _args, pluginOptions) {
-        const idx = pluginOptions?.index;
-        if (idx == null || idx <= 0 || !chart.scales?.x || !chart.chartArea) return;
-        const { x } = chart.scales;
-        const area = chart.chartArea;
-        const px = (x.getPixelForValue(idx - 1) + x.getPixelForValue(idx)) / 2;
-        if (!Number.isFinite(px) || px < area.left || px > area.right) return;
-        const ctx = chart.ctx;
-        ctx.save();
-        ctx.beginPath();
-        ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
-        ctx.lineWidth = 1.25;
-        ctx.moveTo(px, area.top);
-        ctx.lineTo(px, area.bottom);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-        ctx.fillStyle = 'rgba(34, 211, 238, 0.9)';
-        ctx.textBaseline = 'top';
-        const label = pluginOptions?.label || '切换 mlf-ncg →';
-        const labelW = ctx.measureText(label).width;
-        const alignRight = px + 6 + labelW > area.right;
-        const textX = alignRight ? px - 6 : px + 6;
-        const boxX = alignRight ? textX - labelW - 4 : textX - 4;
-        ctx.fillStyle = 'rgba(11, 16, 32, 0.82)';
-        ctx.fillRect(boxX, area.top + 3, labelW + 8, 16);
-        ctx.fillStyle = 'rgba(34, 211, 238, 0.95)';
-        ctx.textAlign = alignRight ? 'right' : 'left';
-        ctx.fillText(label, textX, area.top + 5.5);
-        ctx.restore();
-      },
-    };
-
-    const TABLE_HEAD_SINGLE = `
-      <tr>
-        <th>Commit</th>
-        <th>提交信息</th>
-        <th>时间 (UTC)</th>
-        <th>触发</th>
-        <th>GHC -O2</th>
-        <th>Hosted fused</th>
-        <th>Hosted split</th>
-        <th>Native fused</th>
-        <th>Native split</th>
-        <th>Peak RSS (B / C / GHC)</th>
-        <th>二进制 (B / C / GHC)</th>
-        <th>分配 (RTS / Native GC≥)</th>
-        <th>日志</th>
-      </tr>`;
-
-    const TABLE_HEAD_COMBINED = `
-      <tr>
-        <th>Commit</th>
-        <th>提交信息</th>
-        <th>时间 (UTC)</th>
-        <th>GHC (LLVM / NCG)</th>
-        <th>Hosted fused (归一比)</th>
-        <th>Hosted split (归一比)</th>
-        <th>Native fused (归一比)</th>
-        <th>Native split (归一比)</th>
-        <th>Peak RSS B/C (NCG / LLVM)</th>
-        <th>二进制 B/C (NCG / LLVM)</th>
-        <th>日志</th>
-      </tr>`;
 
     const SERIES_META = {
       llvm: {
@@ -708,21 +1026,134 @@
       },
     };
 
-    const COLORS = {
-      emlf: '#60a5fa',
-      emlfFill: 'rgba(96, 165, 250, 0.14)',
-      native: '#22d3ee',
-      hostedSplit: '#34d399',
-      nativeFused: '#f472b6',
-      nativeFill: 'rgba(34, 211, 238, 0.13)',
-      ghc: '#fbbf24',
-      ll: '#a78bfa',
-      nativeLl: '#c084fc',
-      gcComplete: '#fb923c',
-      gcStopped: '#f87171',
-      grid: 'rgba(148, 163, 184, 0.12)',
-      tick: '#93a3c7',
+    const cutoverLinePlugin = {
+      id: 'cutoverLine',
+      afterDatasetsDraw(chart, _args, pluginOptions) {
+        const idx = pluginOptions?.index;
+        if (idx == null || idx <= 0 || !chart.scales?.x || !chart.chartArea) return;
+        const c = palette();
+        const { x } = chart.scales;
+        const area = chart.chartArea;
+        const px = (x.getPixelForValue(idx - 1) + x.getPixelForValue(idx)) / 2;
+        if (!Number.isFinite(px) || px < area.left || px > area.right) return;
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = c.cutoverStroke;
+        ctx.lineWidth = 1.25;
+        ctx.moveTo(px, area.top);
+        ctx.lineTo(px, area.bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const label = pluginOptions?.label || 'mlf-ncg →';
+        const labelW = ctx.measureText(label).width;
+        const alignRight = px + 6 + labelW > area.right;
+        const textX = alignRight ? px - 6 : px + 6;
+        const boxX = alignRight ? textX - labelW - 5 : textX - 5;
+        ctx.fillStyle = c.cutoverBg;
+        ctx.fillRect(boxX, area.top + 3, labelW + 10, 17);
+        ctx.strokeStyle = c.cutoverStroke;
+        ctx.lineWidth = 0.75;
+        ctx.strokeRect(boxX, area.top + 3, labelW + 10, 17);
+        ctx.fillStyle = c.cutoverText;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = alignRight ? 'right' : 'left';
+        ctx.fillText(label, textX, area.top + 11.5);
+        ctx.restore();
+      },
     };
+
+    const crosshairPlugin = {
+      id: 'verticalCrosshair',
+      afterDatasetsDraw(chart) {
+        const active = chart.tooltip?.getActiveElements?.();
+        if (!active || !active.length || !chart.chartArea) return;
+        const px = active[0].element?.x;
+        if (!Number.isFinite(px)) return;
+        const area = chart.chartArea;
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([2, 3]);
+        ctx.strokeStyle = palette().crosshair;
+        ctx.lineWidth = 1;
+        ctx.moveTo(px, area.top);
+        ctx.lineTo(px, area.bottom);
+        ctx.stroke();
+        ctx.restore();
+      },
+    };
+
+    function hexWithAlpha(color, alpha) {
+      const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(color || ''));
+      if (!m) return color;
+      return `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})`;
+    }
+
+    function legendHoverHandlers() {
+      return {
+        onHover(_evt, item, legend) {
+          const chart = legend.chart;
+          const targetIdx = item.datasetIndex;
+          chart.data.datasets.forEach((ds, idx) => {
+            if (ds._origBorderColor == null) ds._origBorderColor = ds.borderColor;
+            if (ds._origBgColor == null) ds._origBgColor = ds.backgroundColor;
+            if (ds._origBorderWidth == null) ds._origBorderWidth = ds.borderWidth ?? 1.75;
+            if (idx === targetIdx) {
+              ds.borderColor = ds._origBorderColor;
+              ds.backgroundColor = ds._origBgColor;
+              ds.borderWidth = Math.max(2.4, ds._origBorderWidth);
+            } else {
+              ds.borderColor = hexWithAlpha(ds._origBorderColor, 0.16);
+              ds.backgroundColor = hexWithAlpha(ds._origBgColor, 0.08);
+              ds.borderWidth = Math.min(1.2, ds._origBorderWidth);
+            }
+          });
+          chart.update?.('none');
+        },
+        onLeave(_evt, _item, legend) {
+          const chart = legend.chart;
+          chart.data.datasets.forEach(ds => {
+            if (ds._origBorderColor != null) ds.borderColor = ds._origBorderColor;
+            if (ds._origBgColor != null) ds.backgroundColor = ds._origBgColor;
+            if (ds._origBorderWidth != null) ds.borderWidth = ds._origBorderWidth;
+          });
+          chart.update?.('none');
+        },
+      };
+    }
+
+    function sparklineSvg(values, color) {
+      const nums = values.filter(v => v != null && Number.isFinite(Number(v))).map(Number);
+      if (nums.length < 2) return '';
+      const min = Math.min(...nums);
+      const max = Math.max(...nums);
+      const span = max - min || 1;
+      const w = 160;
+      const h = 24;
+      const pad = 2;
+      const step = values.length > 1 ? w / (values.length - 1) : w;
+      let d = '';
+      let penDown = false;
+      let lastX = 0;
+      let lastY = 0;
+      values.forEach((v, i) => {
+        if (v == null || !Number.isFinite(Number(v))) {
+          penDown = false;
+          return;
+        }
+        const x = Number((i * step).toFixed(2));
+        const y = Number((h - pad - ((Number(v) - min) / span) * (h - pad * 2)).toFixed(2));
+        d += `${penDown ? 'L' : 'M'}${x},${y}`;
+        penDown = true;
+        lastX = x;
+        lastY = y;
+      });
+      if (!d) return '';
+      return `<div class="kpi-spark"><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" opacity="0.88"/><circle cx="${lastX}" cy="${lastY}" r="2.2" fill="${color}"/></svg></div>`;
+    }
 
     function fmtNum(v, digits = 2, suffix = '') {
       if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
@@ -770,13 +1201,11 @@
       return `<span class="${cls}">${escapeHtml(t)}</span>`;
     }
 
-    const SERIES = [
-      ['ghc', 'GHC -O2', COLORS.ghc],
-      ['hosted_fused', 'Hosted fused', COLORS.emlf],
-      ['hosted_split', 'Hosted split', COLORS.hostedSplit],
-      ['native_fused', 'Native fused', COLORS.nativeFused],
-      ['native_split', 'Native split', COLORS.native],
-    ];
+    function backendBadge(backend) {
+      if (backend === 'mlf-ncg') return '<span class="badge badge-ncg">mlf-ncg</span>';
+      if (backend === 'llvm') return '<span class="badge badge-llvm">LLVM</span>';
+      return '';
+    }
 
     function lane(entry, key) {
       const m = entry.metrics;
@@ -802,78 +1231,166 @@
       return { missing: '未测', failed: '失败', timeout: '超时', unsupported: '不支持' }[status] || '未测';
     }
 
-    function backendBadge(backend) {
-      if (backend === 'mlf-ncg') return '<span class="badge badge-ncg">mlf-ncg</span>';
-      if (backend === 'llvm') return '<span class="badge badge-llvm">LLVM</span>';
-      return '';
+    function microBarHtml(ratio, color) {
+      if (ratio == null || !Number.isFinite(Number(ratio))) return '';
+      const pct = Math.max(4, Math.min(100, (Number(ratio) / 1.5) * 100));
+      return `<div class="micro-bar"><div class="micro-bar-fill" style="width:${pct.toFixed(1)}%;background:${color};"></div></div>`;
+    }
+
+    function sortArrow(colKey) {
+      if (STATE.sort.key !== colKey) return '';
+      return STATE.sort.dir === 'asc' ? ' ↑' : ' ↓';
+    }
+
+    function tableHeadSingle() {
+      const s = key => `class="sortable${STATE.sort.key === key ? ' sort-active' : ''}" data-sort="${key}"`;
+      return `
+        <tr>
+          <th>Commit</th>
+          <th>提交信息</th>
+          <th ${s('index')}>时间 (UTC)${sortArrow('index')}</th>
+          <th>触发</th>
+          <th ${s('ghc')}>GHC -O2${sortArrow('ghc')}</th>
+          <th ${s('hosted_fused')}>Hosted fused${sortArrow('hosted_fused')}</th>
+          <th ${s('hosted_split')}>Hosted split${sortArrow('hosted_split')}</th>
+          <th ${s('native_fused')}>Native fused${sortArrow('native_fused')}</th>
+          <th ${s('native_split')}>Native split${sortArrow('native_split')}</th>
+          <th>Peak RSS (B / C / GHC)</th>
+          <th>二进制 (B / C / GHC)</th>
+          <th>分配 (RTS / Native GC≥)</th>
+          <th>日志</th>
+        </tr>`;
+    }
+
+    function tableHeadCombined() {
+      const s = key => `class="sortable${STATE.sort.key === key ? ' sort-active' : ''}" data-sort="${key}"`;
+      return `
+        <tr>
+          <th>Commit</th>
+          <th>提交信息</th>
+          <th ${s('index')}>时间 (UTC)${sortArrow('index')}</th>
+          <th ${s('ghc')}>GHC (LLVM / NCG)${sortArrow('ghc')}</th>
+          <th ${s('hosted_fused')}>Hosted fused (归一比)${sortArrow('hosted_fused')}</th>
+          <th ${s('hosted_split')}>Hosted split (归一比)${sortArrow('hosted_split')}</th>
+          <th ${s('native_fused')}>Native fused (归一比)${sortArrow('native_fused')}</th>
+          <th ${s('native_split')}>Native split (归一比)${sortArrow('native_split')}</th>
+          <th>Peak RSS B/C (NCG / LLVM)</th>
+          <th>二进制 B/C (NCG / LLVM)</th>
+          <th>日志</th>
+        </tr>`;
+    }
+
+    function bindSortHeaders() {
+      const thead = document.getElementById('runs-thead');
+      if (!thead?.querySelectorAll) return;
+      thead.querySelectorAll('th[data-sort]').forEach(th => {
+        th.addEventListener?.('click', () => {
+          const key = th.dataset.sort;
+          if (STATE.sort.key === key) {
+            STATE.sort.dir = STATE.sort.dir === 'desc' ? 'asc' : 'desc';
+          } else {
+            STATE.sort.key = key;
+            STATE.sort.dir = key === 'index' ? 'desc' : 'asc';
+          }
+          refreshTable();
+        });
+      });
     }
 
     function renderKPIs(entries) {
       const latest = entries[entries.length - 1];
       const prev = entries[entries.length - 2];
+      const tail = entries.slice(-20);
       const isContinuous = STATE.series === 'continuous';
       const backendPrefix = isContinuous && latest._backend ? `${latest._backend} · ` : '';
-      const cards = SERIES.map(([key, label]) => {
+      const cards = seriesDefs().map(([key, label, color]) => {
         const row = lane(latest, key);
         const empty = row.wall_s == null;
         return {
           label,
+          color,
           value: empty ? statusText(row.status) : fmtNum(row.wall_s, 2, ' s'),
           delta: pctChange(row.wall_s, prev && lane(prev, key).wall_s),
           emptyLabel: empty ? '暂无数据' : '无上次对照',
           sub: key === 'ghc'
             ? `${backendPrefix}同轮参考 · -j1`
             : `${backendPrefix}相对 GHC ${fmtNum(row.ratio_over_ghc_wall, 3, '×')}`,
+          spark: sparklineSvg(tail.map(e => lane(e, key).wall_s ?? null), color),
         };
       });
 
       document.getElementById('kpi-grid').innerHTML = cards.map(c => `
         <div class="kpi-card">
-          <div class="kpi-label">${c.label}</div>
+          <div class="kpi-top">
+            <div class="kpi-label"><span class="dot" style="background:${c.color}"></span>${c.label}</div>
+          </div>
           <div class="kpi-main">
             <div class="kpi-value">${c.value}</div>
             ${renderDeltaBadge(c.delta, c.emptyLabel)}
           </div>
           <div class="kpi-sub">${c.sub}</div>
+          ${c.spark}
         </div>
       `).join('');
     }
 
     function commonChartOptions(entries, extraTooltipLines, extraScales = {}) {
+      const c = palette();
       return {
         responsive: true,
         maintainAspectRatio: false,
         spanGaps: false,
+        animation: { duration: 220 },
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: {
-            position: 'bottom',
+            position: 'top',
+            align: 'start',
+            ...legendHoverHandlers(),
             labels: {
-              color: COLORS.tick,
-              boxWidth: 11,
+              color: c.legendText,
+              boxWidth: 9,
+              boxHeight: 9,
               usePointStyle: true,
+              pointStyle: 'circle',
               padding: 12,
-              font: { size: 11.5 },
+              font: { size: 11, family: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif' },
+              generateLabels(chart) {
+                const items = Chart.defaults?.plugins?.legend?.labels?.generateLabels
+                  ? Chart.defaults.plugins.legend.labels.generateLabels(chart)
+                  : chart.data.datasets.map((ds, i) => ({ text: ds.label, datasetIndex: i, hidden: !chart.isDatasetVisible(i) }));
+                return items.map(item => {
+                  const ds = chart.data.datasets[item.datasetIndex];
+                  const solid = ds?._origBorderColor || ds?.borderColor;
+                  return { ...item, fillStyle: solid, strokeStyle: solid, lineWidth: 0, pointStyle: 'circle' };
+                });
+              },
             },
           },
           tooltip: {
-            backgroundColor: 'rgba(11, 16, 32, 0.96)',
-            borderColor: '#334475',
+            backgroundColor: c.tooltipBg,
+            borderColor: c.tooltipBorder,
             borderWidth: 1,
-            titleColor: '#e6ecff',
-            bodyColor: '#cbd5e1',
+            cornerRadius: 8,
+            titleColor: c.tooltipTitle,
+            bodyColor: c.tooltipBody,
+            titleFont: { size: 11.5, weight: '600', family: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+            bodyFont: { size: 11, family: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
             padding: 11,
+            displayColors: true,
+            boxWidth: 8,
+            boxHeight: 8,
             callbacks: {
               title(items) {
                 const idx = items[0]?.dataIndex ?? 0;
                 const e = entries[idx];
-                const msg = e.commit_message ? ` — ${e.commit_message.slice(0, 64)}` : '';
+                const msg = e.commit_message ? ` — ${e.commit_message.slice(0, 56)}` : '';
                 return `${e.commit_short}${msg}`;
               },
               afterTitle(items) {
                 const idx = items[0]?.dataIndex ?? 0;
                 const e = entries[idx];
-                const backendNote = e._backend ? ` · 后端: ${e._backend}` : '';
+                const backendNote = e._backend ? ` · ${e._backend}` : '';
                 return `${fmtDateShort(e.commit_date || e.timestamp_utc)} UTC (${e.trigger})${backendNote}`;
               },
               afterBody(items) {
@@ -886,16 +1403,41 @@
         },
         scales: {
           x: {
-            ticks: { color: COLORS.tick, maxRotation: 45, autoSkip: true, maxTicksLimit: 12 },
-            grid: { color: COLORS.grid },
+            border: { display: false },
+            ticks: {
+              color: c.tick,
+              maxRotation: 0,
+              autoSkip: true,
+              maxTicksLimit: 10,
+              font: { size: 10.5, family: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+            },
+            grid: { display: false },
           },
           y: {
+            border: { display: false, dash: [3, 3] },
             beginAtZero: false,
-            ticks: { color: COLORS.tick },
-            grid: { color: COLORS.grid },
+            ticks: {
+              color: c.tick,
+              font: { size: 10.5, family: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+            },
+            grid: { color: c.grid },
           },
           ...extraScales,
         },
+      };
+    }
+
+    function yAxisConfig(unit, extra = {}) {
+      const c = palette();
+      return {
+        border: { display: false },
+        ticks: {
+          color: c.tick,
+          font: { size: 10.5, family: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+          callback: v => `${Number(v.toPrecision(6))}${unit}`,
+        },
+        grid: { color: c.grid },
+        ...extra,
       };
     }
 
@@ -915,27 +1457,33 @@
     }
 
     function renderCharts(entries) {
+      const c = palette();
+      const series = seriesDefs();
       const isContinuous = STATE.series === 'continuous';
       const meta = SERIES_META[STATE.series] || SERIES_META.llvm;
       const labels = entries.map(e => e.commit_short);
-      const ptRadius = entries.length <= 25 ? 4 : 2.5;
+      const ptRadius = entries.length <= 18 ? 2.8 : (entries.length <= 45 ? 1.8 : 0);
       const cutoverIdx = isContinuous ? entries.findIndex(e => e._backend === 'mlf-ncg') : -1;
       const cutoverCommit = cutoverIdx > 0 ? entries[cutoverIdx].commit_short : null;
-      const chartPlugins = isContinuous && cutoverIdx > 0 ? [cutoverLinePlugin] : [];
+      const chartPlugins = isContinuous && cutoverIdx > 0 ? [crosshairPlugin, cutoverLinePlugin] : [crosshairPlugin];
 
       function continuousStyle(defaultDash = undefined) {
+        const base = { borderWidth: defaultDash ? 1.4 : 1.8, tension: 0.2, pointHoverRadius: 4.5, pointHitRadius: 10 };
         if (!isContinuous) {
-          return defaultDash ? { borderDash: defaultDash, pointRadius: ptRadius } : { pointRadius: ptRadius };
+          return defaultDash
+            ? { ...base, borderDash: defaultDash, pointRadius: ptRadius }
+            : { ...base, pointRadius: ptRadius };
         }
         return {
+          ...base,
           borderDash: defaultDash,
-          pointRadius: entries.map(e => (e._backend === 'mlf-ncg' ? ptRadius : Math.max(1.8, ptRadius - 0.6))),
+          pointRadius: entries.map(e => (e._backend === 'mlf-ncg' ? ptRadius : Math.max(0, ptRadius - 0.5))),
           pointStyle: entries.map(e => (e._backend === 'mlf-ncg' ? 'circle' : 'rectRot')),
           segment: {
             borderDash: ctx => {
               const target = entries[ctx.p1DataIndex];
               if (defaultDash) return defaultDash;
-              return target?._backend === 'mlf-ncg' ? [] : [5, 4];
+              return target?._backend === 'mlf-ncg' ? [] : [4, 4];
             },
           },
         };
@@ -947,14 +1495,14 @@
           ...options,
           plugins: {
             ...options.plugins,
-            cutoverLine: { index: cutoverIdx, label: `切换 mlf-ncg (${cutoverCommit}) →` },
+            cutoverLine: { index: cutoverIdx, label: `mlf-ncg (${cutoverCommit}) →` },
           },
         };
       }
 
-      function plot(id, series, read, unit, tooltip = null) {
-        const datasets = series.map(([key, label, color]) => ({
-          label, borderColor: color, backgroundColor: color,
+      function plot(id, defs, read, unit, tooltip = null) {
+        const datasets = defs.map(([key, label, color]) => ({
+          label, borderColor: color, backgroundColor: color, fill: false,
           ...continuousStyle(),
           data: entries.map(e => read(e, key) ?? null),
         }));
@@ -963,33 +1511,33 @@
           data: { labels, datasets },
           plugins: chartPlugins,
           options: withCutover(commonChartOptions(entries, tooltip, {
-            y: { ticks: { color: COLORS.tick, callback: v => `${Number(v.toPrecision(6))}${unit}` }, grid: { color: COLORS.grid } },
+            y: yAxisConfig(unit),
           })),
         });
       }
 
-      plot('chart-wall', SERIES, (e, key) => lane(e, key).wall_s, 's', e => {
+      plot('chart-wall', series, (e, key) => lane(e, key).wall_s, 's', e => {
         const lines = [
           meta.wallBreakdown(e),
           `Native 准备耗时（不计入） ${fmtNum(e.metrics.native?.setup_wall_s, 2, ' s')}`,
         ];
-        for (const [key, label] of SERIES) {
+        for (const [key, label] of series) {
           const row = lane(e, key);
           if (row.wall_s == null) lines.push(`${label} · ${statusText(row.status)}`);
         }
         return lines;
       });
-      plot('chart-ratio', SERIES.slice(1), (e, key) => lane(e, key).ratio_over_ghc_wall, '×');
+      plot('chart-ratio', series.slice(1), (e, key) => lane(e, key).ratio_over_ghc_wall, '×');
       plot('chart-pairs', [
-        ['hosted_split_over_fused', 'Hosted · split / fused', COLORS.emlf],
-        ['native_split_over_fused', 'Native · split / fused', COLORS.native],
-        ['fused_native_over_hosted', 'Fused · native / hosted', COLORS.nativeFused],
-        ['split_native_over_hosted', 'Split · native / hosted', COLORS.hostedSplit],
+        ['hosted_split_over_fused', 'Hosted · split / fused', c.emlf],
+        ['native_split_over_fused', 'Native · split / fused', c.native],
+        ['fused_native_over_hosted', 'Fused · native / hosted', c.nativeFused],
+        ['split_native_over_hosted', 'Split · native / hosted', c.hostedSplit],
       ], (e, key) => e.metrics.matrix?.ratios[key], '×');
-      plot('chart-cpu', SERIES, (e, key) => lane(e, key).cpu_s, 's');
-      plot('chart-rss', SERIES, (e, key) => lane(e, key).peak_rss_mib, ' MiB', e => [
+      plot('chart-cpu', series, (e, key) => lane(e, key).cpu_s, 's');
+      plot('chart-rss', series, (e, key) => lane(e, key).peak_rss_mib, ' MiB', e => [
         `Hosted fused 前端峰值 ${fmtNum(e.metrics.peak_rss.emlf_frontend_mib, 1, ' MiB')}`,
-        ...SERIES.map(([key, label]) =>
+        ...series.map(([key, label]) =>
           `${label} 进程树采样峰值 ${fmtNum(lane(e, key).sampled_process_tree_peak_rss_mib, 1, ' MiB')}`),
       ]);
 
@@ -1003,42 +1551,41 @@
             {
               label: 'Native split Binary (MiB)',
               data: entries.map(e => e.metrics.native?.binary_mib ?? null),
-              borderColor: COLORS.native,
+              borderColor: c.native,
+              backgroundColor: c.native,
               fill: false,
-              tension: 0.2,
               ...continuousStyle(),
             },
             {
               label: 'Hosted fused Binary (MiB)',
               data: entries.map(e => e.metrics.artifact_size.emlf_binary_mib),
-              borderColor: COLORS.emlf,
-              backgroundColor: COLORS.emlfFill,
+              borderColor: c.emlf,
+              backgroundColor: c.emlfFill,
               fill: true,
-              tension: 0.2,
               ...continuousStyle(),
             },
             {
               label: 'ghc -O2 Binary (MiB)',
               data: entries.map(e => e.metrics.artifact_size.ghc_binary_mib),
-              borderColor: COLORS.ghc,
+              borderColor: c.ghc,
+              backgroundColor: c.ghc,
               fill: false,
-              tension: 0.2,
               ...continuousStyle(),
             },
             {
               label: meta.hostedArtifactLabel,
               data: entries.map(meta.hostedArtifactRead),
-              borderColor: COLORS.ll,
+              borderColor: c.ll,
+              backgroundColor: c.ll,
               fill: false,
-              tension: 0.2,
               ...continuousStyle([5, 4]),
             },
             {
               label: meta.nativeArtifactLabel,
               data: entries.map(meta.nativeArtifactRead),
-              borderColor: COLORS.nativeLl,
+              borderColor: c.nativeLl,
+              backgroundColor: c.nativeLl,
               fill: false,
-              tension: 0.2,
               ...continuousStyle([2, 3]),
             },
           ],
@@ -1046,9 +1593,7 @@
         options: withCutover(commonChartOptions(
           entries,
           e => meta.sizeExtraLines(e),
-          {
-            y: { ticks: { color: COLORS.tick, callback: v => `${v} MiB` }, grid: { color: COLORS.grid } },
-          }
+          { y: yAxisConfig(' MiB') }
         )),
       });
 
@@ -1062,18 +1607,17 @@
             {
               label: 'Hosted fused RTS Allocated (GiB)',
               data: entries.map(e => e.metrics.rts_allocated.emlf_gib),
-              borderColor: COLORS.emlf,
-              backgroundColor: COLORS.emlfFill,
+              borderColor: c.emlf,
+              backgroundColor: c.emlfFill,
               fill: true,
-              tension: 0.2,
               ...continuousStyle(),
             },
             {
               label: 'ghc -O2 RTS Allocated (GiB)',
               data: entries.map(e => e.metrics.rts_allocated.ghc_gib),
-              borderColor: COLORS.ghc,
+              borderColor: c.ghc,
+              backgroundColor: c.ghc,
               fill: false,
-              tension: 0.2,
               ...continuousStyle(),
             },
           ],
@@ -1088,9 +1632,7 @@
               `  emlf max_live: ${fmtNum(r.emlf_max_live_mib, 1, ' MiB')}`,
             ];
           },
-          {
-            y: { ticks: { color: COLORS.tick, callback: v => `${v} GiB` }, grid: { color: COLORS.grid } },
-          }
+          { y: yAxisConfig(' GiB') }
         )),
       });
 
@@ -1104,28 +1646,27 @@
             {
               label: 'Native GC Observed Alloc ≥ (GiB)',
               data: entries.map(e => e.metrics.native?.gc?.observed_allocated_gib ?? null),
-              borderColor: COLORS.native,
-              backgroundColor: COLORS.nativeFill,
+              borderColor: c.native,
+              backgroundColor: c.nativeFill,
               fill: true,
-              tension: 0.2,
               ...continuousStyle(),
               yAxisID: 'y',
             },
             {
               label: 'Complete GC Time (s)',
               data: entries.map(e => e.metrics.native?.gc?.complete_collection_seconds ?? null),
-              borderColor: COLORS.gcComplete,
+              borderColor: c.gcComplete,
+              backgroundColor: c.gcComplete,
               fill: false,
-              tension: 0.2,
               ...continuousStyle(),
               yAxisID: 'yTime',
             },
             {
               label: 'World-stopped Time (s)',
               data: entries.map(e => e.metrics.native?.gc?.world_stopped_seconds ?? null),
-              borderColor: COLORS.gcStopped,
+              borderColor: c.gcStopped,
+              backgroundColor: c.gcStopped,
               fill: false,
-              tension: 0.2,
               ...continuousStyle([4, 4]),
               yAxisID: 'yTime',
             },
@@ -1143,28 +1684,73 @@
             ];
           },
           {
-            y: { position: 'left', ticks: { color: COLORS.tick, callback: v => `≥${Number(v.toPrecision(6))} GiB` }, grid: { color: COLORS.grid } },
-            yTime: { position: 'right', ticks: { color: COLORS.gcComplete, callback: v => `${Number(v.toPrecision(6))}s` }, grid: { drawOnChartArea: false } },
+            y: {
+              position: 'left',
+              border: { display: false },
+              ticks: { color: c.tick, font: { size: 10.5, family: 'ui-monospace, SFMono-Regular, Menlo, monospace' }, callback: v => `≥${Number(v.toPrecision(6))} GiB` },
+              grid: { color: c.grid },
+            },
+            yTime: {
+              position: 'right',
+              border: { display: false },
+              ticks: { color: c.gcComplete, font: { size: 10.5, family: 'ui-monospace, SFMono-Regular, Menlo, monospace' }, callback: v => `${Number(v.toPrecision(6))}s` },
+              grid: { drawOnChartArea: false },
+            },
           }
         )),
       });
     }
 
+    function filterAndSortRows(rows, isCombined) {
+      const indexed = rows.map((row, idx) => ({ row, idx }));
+      const q = STATE.search.trim().toLowerCase();
+      const filtered = q
+        ? indexed.filter(({ row }) => {
+          const hay = [row.commit_short, row.commit_sha, row.commit_message, row.trigger, row._backend].filter(Boolean).join(' ').toLowerCase();
+          return hay.includes(q);
+        })
+        : indexed;
+      const { key, dir } = STATE.sort;
+      const sign = dir === 'asc' ? 1 : -1;
+      const valOf = ({ row, idx }) => {
+        if (key === 'index') return idx;
+        if (isCombined) {
+          if (key === 'ghc') return ghcRunRatio(row);
+          return ncgOverLlvmNorm(row, key);
+        }
+        return lane(row, key).wall_s;
+      };
+      return [...filtered].sort((a, b) => {
+        const va = valOf(a);
+        const vb = valOf(b);
+        if (va == null && vb == null) return 0;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        return (Number(va) - Number(vb)) * sign;
+      }).map(item => item.row);
+    }
+
     function renderTable(entries) {
-      const reversed = [...entries].reverse();
-      document.getElementById('table-count').textContent = `显示 ${reversed.length} 条记录`;
-      document.getElementById('runs-tbody').innerHTML = reversed.map(e => {
+      const series = seriesDefs();
+      const ordered = filterAndSortRows(entries, false);
+      document.getElementById('table-count').textContent = `显示 ${ordered.length} / ${entries.length} 条`;
+      const thead = document.getElementById('runs-thead');
+      if (thead) {
+        thead.innerHTML = tableHeadSingle();
+        bindSortHeaders();
+      }
+      document.getElementById('runs-tbody').innerHTML = ordered.map(e => {
         const m = e.metrics;
         const n = m.native;
         const commitUrl = `https://github.com/mlf-lang/mlf/commit/${encodeURIComponent(e.commit_sha)}`;
         const runLink = e.run_url
-          ? `<a href="${escapeHtml(e.run_url)}" target="_blank" rel="noopener">Actions ↗</a>`
+          ? `<a class="mono-link" href="${escapeHtml(e.run_url)}" target="_blank" rel="noopener">Actions ↗</a>`
           : '—';
-        const wallCells = SERIES.map(([key]) => {
+        const wallCells = series.map(([key, _label, color]) => {
           const row = lane(e, key);
           if (row.wall_s == null) return `<td title="${escapeHtml(row.error)}">${statusText(row.status)}</td>`;
-          const ratio = key === 'ghc' ? '' : ` (<strong>${fmtNum(row.ratio_over_ghc_wall, 3, '×')}</strong>)`;
-          return `<td title="${escapeHtml(row.endpoint)}">${fmtNum(row.wall_s, 1, 's')}${ratio}</td>`;
+          const ratioHtml = key === 'ghc' ? '' : `<span class="sub-val">${fmtNum(row.ratio_over_ghc_wall, 3, '×')}</span>${microBarHtml(row.ratio_over_ghc_wall, color)}`;
+          return `<td class="metric-cell" title="${escapeHtml(row.endpoint)}">${fmtNum(row.wall_s, 1, 's')}${ratioHtml}</td>`;
         }).join('');
         const natRssCell = n ? `${fmtNum(n.peak_rss_mib, 0)}` : '—';
         const natBinCell = n?.binary_mib != null ? `${fmtNum(n.binary_mib, 2)}` : '—';
@@ -1173,12 +1759,12 @@
           <tr>
             <td><a class="sha-link" href="${commitUrl}" target="_blank" rel="noopener">${escapeHtml(e.commit_short)}</a></td>
             <td class="msg-cell" title="${escapeHtml(e.commit_message)}">${escapeHtml(e.commit_message || '—')}</td>
-            <td>${escapeHtml(fmtDateShort(e.commit_date || e.timestamp_utc))}</td>
+            <td class="metric-cell">${escapeHtml(fmtDateShort(e.commit_date || e.timestamp_utc))}</td>
             <td>${backendBadge(e._backend)} ${triggerBadge(e.trigger)}</td>
             ${wallCells}
-            <td>${fmtNum(m.peak_rss.emlf_mib, 0)} / ${natRssCell} / ${fmtNum(m.peak_rss.ghc_mib, 0)} MiB</td>
-            <td>${fmtNum(m.artifact_size.emlf_binary_mib, 2)} / ${natBinCell} / ${fmtNum(m.artifact_size.ghc_binary_mib, 2)} MiB</td>
-            <td>${fmtNum(m.rts_allocated.emlf_gib, 1)}G / ${bdwgcCell}</td>
+            <td class="metric-cell">${fmtNum(m.peak_rss.emlf_mib, 0)} / ${natRssCell} / ${fmtNum(m.peak_rss.ghc_mib, 0)} MiB</td>
+            <td class="metric-cell">${fmtNum(m.artifact_size.emlf_binary_mib, 2)} / ${natBinCell} / ${fmtNum(m.artifact_size.ghc_binary_mib, 2)} MiB</td>
+            <td class="metric-cell">${fmtNum(m.rts_allocated.emlf_gib, 1)}G / ${bdwgcCell}</td>
             <td>${runLink}</td>
           </tr>
         `;
@@ -1219,16 +1805,12 @@
           ? '两组数据来自独立 CI run；归一化比 = (NCG/GHC) ÷ (LLVM/GHC)，低于 1× 表示 mlf-ncg 更快。'
           : (isContinuous
             ? '同一提交优先使用 mlf-ncg，切换前沿用历史 LLVM；B 为 Hosted fused，C 为 Native split。'
-            : 'B 为 Hosted fused，C 为 Native split。括号内为相对 GHC 耗时比。');
+            : 'B 为 Hosted fused，C 为 Native split。下方为相对 GHC 耗时比。');
       }
-      if (thead) thead.innerHTML = isCombined ? TABLE_HEAD_COMBINED : TABLE_HEAD_SINGLE;
-    }
-
-    function buildContinuousEntries(llvmEntries, ncgEntries) {
-      const merged = mergeEntries(llvmEntries, ncgEntries);
-      return merged.map(row => (row.ncg
-        ? { ...row.ncg, _backend: 'mlf-ncg' }
-        : { ...row.llvm, _backend: 'llvm' }));
+      if (thead) {
+        thead.innerHTML = isCombined ? tableHeadCombined() : tableHeadSingle();
+        bindSortHeaders();
+      }
     }
 
     function mergeEntries(llvmEntries, ncgEntries) {
@@ -1270,6 +1852,13 @@
       return merged;
     }
 
+    function buildContinuousEntries(llvmEntries, ncgEntries) {
+      const merged = mergeEntries(llvmEntries, ncgEntries);
+      return merged.map(row => (row.ncg
+        ? { ...row.ncg, _backend: 'mlf-ncg' }
+        : { ...row.llvm, _backend: 'llvm' }));
+    }
+
     function ncgOverLlvmNorm(row, key) {
       const l = row.llvm ? lane(row.llvm, key).ratio_over_ghc_wall : null;
       const n = row.ncg ? lane(row.ncg, key).ratio_over_ghc_wall : null;
@@ -1285,6 +1874,7 @@
     }
 
     function renderCombinedKPIs(merged) {
+      const c = palette();
       const common = merged.filter(r => r.llvm && r.ncg);
       const latest = common[common.length - 1];
       if (!latest) {
@@ -1296,17 +1886,19 @@
           </div>`;
         return;
       }
-
-      const cards = SERIES.slice(1).map(([key, label]) => {
+      const tail = common.slice(-20);
+      const cards = seriesDefs().slice(1).map(([key, label, color]) => {
         const lRow = lane(latest.llvm, key);
         const nRow = lane(latest.ncg, key);
         const norm = ncgOverLlvmNorm(latest, key);
         const pct = norm == null ? null : (norm - 1) * 100;
         return {
           label: `${label} · NCG / LLVM`,
+          color,
           value: norm == null ? '—' : fmtNum(norm, 3, '×'),
           badge: renderDeltaBadge(pct, '暂无对照'),
           sub: `${latest.commit_short} · 归一 ${fmtNum(nRow.ratio_over_ghc_wall, 3, '×')} / ${fmtNum(lRow.ratio_over_ghc_wall, 3, '×')}<br>原始 ${fmtNum(nRow.wall_s, 1)} / ${fmtNum(lRow.wall_s, 1)} s`,
+          spark: sparklineSvg(tail.map(r => ncgOverLlvmNorm(r, key)), color),
         };
       });
 
@@ -1318,37 +1910,46 @@
         : `<span class="delta-pill delta-warn">${ghcSign}${ghcPct.toFixed(2)}%</span>`;
       cards.push({
         label: '当轮 GHC 差异 (NCG / LLVM)',
+        color: c.ghc,
         value: ghcRatio == null ? '—' : fmtNum(ghcRatio, 3, '×'),
         badge: ghcBadge,
         sub: `${latest.commit_short} · ${fmtNum(latest.ncg.metrics.wall_time.ghc_s, 1)} / ${fmtNum(latest.llvm.metrics.wall_time.ghc_s, 1)} s<br>跨 CI run 噪音参考`,
+        spark: sparklineSvg(tail.map(r => ghcRunRatio(r)), c.ghc),
       });
 
-      document.getElementById('kpi-grid').innerHTML = cards.map(c => `
+      document.getElementById('kpi-grid').innerHTML = cards.map(card => `
         <div class="kpi-card">
-          <div class="kpi-label">${c.label}</div>
-          <div class="kpi-main">
-            <div class="kpi-value">${c.value}</div>
-            ${c.badge}
+          <div class="kpi-top">
+            <div class="kpi-label"><span class="dot" style="background:${card.color}"></span>${card.label}</div>
           </div>
-          <div class="kpi-sub">${c.sub}</div>
+          <div class="kpi-main">
+            <div class="kpi-value">${card.value}</div>
+            ${card.badge}
+          </div>
+          <div class="kpi-sub">${card.sub}</div>
+          ${card.spark}
         </div>
       `).join('');
     }
 
     function renderCombinedCharts(rows) {
+      const c = palette();
+      const series = seriesDefs();
       const labels = rows.map(r => r.commit_short);
-      const ptRadius = rows.length <= 25 ? 4 : 2.5;
-      const pairedDatasets = (series, readFn, opts = {}) => {
+      const ptRadius = rows.length <= 18 ? 2.6 : (rows.length <= 45 ? 1.6 : 0);
+      const pairedDatasets = (defs, readFn, opts = {}) => {
         const out = [];
-        for (const [key, label, color] of series) {
+        for (const [key, label, color] of defs) {
           out.push({
             label: `${label} (NCG)`,
             data: rows.map(r => (r.ncg ? (readFn(r.ncg, key) ?? null) : null)),
             borderColor: color,
             backgroundColor: color,
-            borderWidth: 2.2,
+            borderWidth: 1.9,
             borderDash: [],
             pointRadius: ptRadius,
+            pointHoverRadius: 4.5,
+            pointHitRadius: 10,
             tension: 0.2,
             fill: false,
             ...(opts.ncg || {}),
@@ -1358,10 +1959,12 @@
             data: rows.map(r => (r.llvm ? (readFn(r.llvm, key) ?? null) : null)),
             borderColor: color,
             backgroundColor: color,
-            borderWidth: 1.8,
-            borderDash: [5, 4],
-            pointRadius: Math.max(1.8, ptRadius - 0.8),
+            borderWidth: 1.4,
+            borderDash: [4, 4],
+            pointRadius: Math.max(0, ptRadius - 0.6),
             pointStyle: 'rectRot',
+            pointHoverRadius: 4,
+            pointHitRadius: 10,
             tension: 0.2,
             fill: false,
             ...(opts.llvm || {}),
@@ -1370,103 +1973,108 @@
         return out;
       };
 
-      const yScale = unit => ({
-        y: { ticks: { color: COLORS.tick, callback: v => `${Number(v.toPrecision(6))}${unit}` }, grid: { color: COLORS.grid } },
-      });
-
       // 1. Normalized MLF / GHC ratio (primary apples-to-apples chart)
       mountChart('chart-wall', {
         type: 'line',
-        data: { labels, datasets: pairedDatasets(SERIES.slice(1), (e, key) => lane(e, key).ratio_over_ghc_wall) },
+        plugins: [crosshairPlugin],
+        data: { labels, datasets: pairedDatasets(series.slice(1), (e, key) => lane(e, key).ratio_over_ghc_wall) },
         options: commonChartOptions(rows, r => {
           const lg = r.llvm?.metrics?.wall_time?.ghc_s;
           const ng = r.ncg?.metrics?.wall_time?.ghc_s;
           const lines = [`GHC 参考 (跨 run): LLVM ${fmtNum(lg, 1, 's')} / NCG ${fmtNum(ng, 1, 's')}`];
           if (r.llvm && r.ncg) lines.push(`GHC NCG/LLVM: ${fmtNum(ghcRunRatio(r), 3, '×')}`);
-          for (const [key, label] of SERIES.slice(1)) {
+          for (const [key, label] of series.slice(1)) {
             const n = r.ncg ? lane(r.ncg, key) : null;
             const l = r.llvm ? lane(r.llvm, key) : null;
             lines.push(`  ${label}: 原始 NCG ${fmtNum(n?.wall_s, 1, 's')} / LLVM ${fmtNum(l?.wall_s, 1, 's')}`);
           }
           return lines;
-        }, yScale('×')),
+        }, { y: yAxisConfig('×') }),
       });
 
       // 2. Normalized NCG / LLVM ratio per lane
-      const ratioDatasets = SERIES.slice(1).map(([key, label, color]) => ({
+      const ratioDatasets = series.slice(1).map(([key, label, color]) => ({
         label: `${label} (NCG/LLVM 归一)`,
         data: rows.map(r => ncgOverLlvmNorm(r, key)),
         borderColor: color,
         backgroundColor: color,
-        borderWidth: 2.2,
+        borderWidth: 1.9,
         pointRadius: ptRadius,
+        pointHoverRadius: 4.5,
+        pointHitRadius: 10,
         tension: 0.2,
         fill: false,
       }));
       ratioDatasets.push({
         label: '1.0× 基线（持平）',
         data: rows.map(() => 1),
-        borderColor: 'rgba(147, 163, 199, 0.45)',
+        borderColor: c.baseline,
+        backgroundColor: c.baseline,
         borderDash: [4, 4],
-        borderWidth: 1.2,
+        borderWidth: 1.1,
         pointRadius: 0,
+        pointHoverRadius: 0,
         fill: false,
       });
       mountChart('chart-ratio', {
         type: 'line',
+        plugins: [crosshairPlugin],
         data: { labels, datasets: ratioDatasets },
         options: commonChartOptions(rows, r => {
           const lines = [`GHC 跨 run 差异: ${fmtNum(ghcRunRatio(r), 3, '×')}`];
-          for (const [key, label] of SERIES.slice(1)) {
+          for (const [key, label] of series.slice(1)) {
             const rawL = r.llvm ? lane(r.llvm, key).wall_s : null;
             const rawN = r.ncg ? lane(r.ncg, key).wall_s : null;
             const rawRatio = rawL != null && rawN != null && rawL > 0 ? rawN / rawL : null;
             lines.push(`  ${label} 原始比: ${fmtNum(rawRatio, 3, '×')} (${fmtNum(rawN, 1)}/${fmtNum(rawL, 1)}s)`);
           }
           return lines;
-        }, {
-          y: { suggestedMax: 1.05, ticks: { color: COLORS.tick, callback: v => `${Number(v.toPrecision(6))}×` }, grid: { color: COLORS.grid } },
-        }),
+        }, { y: yAxisConfig('×', { suggestedMax: 1.05 }) }),
       });
 
       // 3. Raw wall time (cross-run, explicitly marked)
       mountChart('chart-pairs', {
         type: 'line',
-        data: { labels, datasets: pairedDatasets(SERIES, (e, key) => lane(e, key).wall_s) },
-        options: commonChartOptions(rows, () => ['注：两组数据来自独立 CI run，跨后端请优先看图 1/2 归一化曲线'], yScale('s')),
+        plugins: [crosshairPlugin],
+        data: { labels, datasets: pairedDatasets(series, (e, key) => lane(e, key).wall_s) },
+        options: commonChartOptions(rows, () => ['注：两组数据来自独立 CI run，跨后端请优先看图 1/2 归一化曲线'], { y: yAxisConfig('s') }),
       });
 
       // 4. CPU time (cross-run)
       mountChart('chart-cpu', {
         type: 'line',
-        data: { labels, datasets: pairedDatasets(SERIES, (e, key) => lane(e, key).cpu_s) },
-        options: commonChartOptions(rows, () => ['注：CPU 时间同样受不同 CI runner 频率影响'], yScale('s')),
+        plugins: [crosshairPlugin],
+        data: { labels, datasets: pairedDatasets(series, (e, key) => lane(e, key).cpu_s) },
+        options: commonChartOptions(rows, () => ['注：CPU 时间同样受不同 CI runner 频率影响'], { y: yAxisConfig('s') }),
       });
 
       // 5. Peak RSS
       mountChart('chart-rss', {
         type: 'line',
-        data: { labels, datasets: pairedDatasets(SERIES.slice(1), (e, key) => lane(e, key).peak_rss_mib) },
+        plugins: [crosshairPlugin],
+        data: { labels, datasets: pairedDatasets(series.slice(1), (e, key) => lane(e, key).peak_rss_mib) },
         options: commonChartOptions(rows, r => [
           `GHC Peak RSS: NCG ${fmtNum(r.ncg?.metrics?.peak_rss?.ghc_mib, 0)} / LLVM ${fmtNum(r.llvm?.metrics?.peak_rss?.ghc_mib, 0)} MiB`,
-        ], yScale(' MiB')),
+        ], { y: yAxisConfig(' MiB') }),
       });
 
       // 6. Artifact / Binary Size
       mountChart('chart-size', {
         type: 'line',
+        plugins: [crosshairPlugin],
         data: {
           labels,
           datasets: [
             ...pairedDatasets([
-              ['native_split', 'Native split Binary', COLORS.native],
-              ['hosted_fused', 'Hosted fused Binary', COLORS.emlf],
+              ['native_split', 'Native split Binary', c.native],
+              ['hosted_fused', 'Hosted fused Binary', c.emlf],
             ], (e, key) => (key === 'native_split' ? e.metrics.native?.binary_mib : e.metrics.artifact_size.emlf_binary_mib)),
             {
               label: 'ghc -O2 Binary (参考)',
               data: rows.map(r => r.ncg?.metrics?.artifact_size?.ghc_binary_mib ?? r.llvm?.metrics?.artifact_size?.ghc_binary_mib ?? null),
-              borderColor: COLORS.ghc,
-              borderWidth: 1.5,
+              borderColor: c.ghc,
+              backgroundColor: c.ghc,
+              borderWidth: 1.3,
               borderDash: [2, 3],
               pointRadius: 0,
               fill: false,
@@ -1476,21 +2084,23 @@
         options: commonChartOptions(rows, r => [
           `Hosted 产物: NCG program.o ${fmtNum(r.ncg?.metrics?.artifact_size?.program_o_mib, 2, ' MiB')} | LLVM program.ll ${fmtNum(r.llvm?.metrics?.artifact_size?.program_ll_mib, 2, ' MiB')}`,
           `Native 产物: NCG objects ${fmtNum(r.ncg?.metrics?.native?.objects_mib, 2, ' MiB')} | LLVM IR ${fmtNum(r.llvm?.metrics?.native?.llvm_mib, 2, ' MiB')}`,
-        ], yScale(' MiB')),
+        ], { y: yAxisConfig(' MiB') }),
       });
 
       // 7. GHC RTS Allocated
       mountChart('chart-rts', {
         type: 'line',
+        plugins: [crosshairPlugin],
         data: {
           labels,
           datasets: [
-            ...pairedDatasets([['hosted_fused', 'Hosted fused RTS Alloc', COLORS.emlf]], e => e.metrics.rts_allocated.emlf_gib),
+            ...pairedDatasets([['hosted_fused', 'Hosted fused RTS Alloc', c.emlf]], e => e.metrics.rts_allocated.emlf_gib),
             {
               label: 'ghc -O2 RTS Alloc (参考)',
               data: rows.map(r => r.ncg?.metrics?.rts_allocated?.ghc_gib ?? r.llvm?.metrics?.rts_allocated?.ghc_gib ?? null),
-              borderColor: COLORS.ghc,
-              borderWidth: 1.5,
+              borderColor: c.ghc,
+              backgroundColor: c.ghc,
+              borderWidth: 1.3,
               borderDash: [2, 3],
               pointRadius: 0,
               fill: false,
@@ -1499,50 +2109,67 @@
         },
         options: commonChartOptions(rows, r => [
           `Hosted max_live: NCG ${fmtNum(r.ncg?.metrics?.rts_allocated?.emlf_max_live_mib, 1, ' MiB')} | LLVM ${fmtNum(r.llvm?.metrics?.rts_allocated?.emlf_max_live_mib, 1, ' MiB')}`,
-        ], yScale(' GiB')),
+        ], { y: yAxisConfig(' GiB') }),
       });
 
       // 8. Native GC Lower Bound & Time
       mountChart('chart-bdwgc', {
         type: 'line',
+        plugins: [crosshairPlugin],
         data: {
           labels,
           datasets: [
-            ...pairedDatasets([['gc_alloc', 'Native GC Alloc ≥', COLORS.native]], e => e.metrics.native?.gc?.observed_allocated_gib, { ncg: { yAxisID: 'y' }, llvm: { yAxisID: 'y' } }),
-            ...pairedDatasets([['gc_time', 'Complete GC Time', COLORS.gcComplete]], e => e.metrics.native?.gc?.complete_collection_seconds, { ncg: { yAxisID: 'yTime' }, llvm: { yAxisID: 'yTime' } }),
+            ...pairedDatasets([['gc_alloc', 'Native GC Alloc ≥', c.native]], e => e.metrics.native?.gc?.observed_allocated_gib, { ncg: { yAxisID: 'y' }, llvm: { yAxisID: 'y' } }),
+            ...pairedDatasets([['gc_time', 'Complete GC Time', c.gcComplete]], e => e.metrics.native?.gc?.complete_collection_seconds, { ncg: { yAxisID: 'yTime' }, llvm: { yAxisID: 'yTime' } }),
           ],
         },
         options: commonChartOptions(rows, r => [
           `Peak heap: NCG ${fmtNum(r.ncg?.metrics?.native?.gc?.peak_heap_mib, 1, ' MiB')} | LLVM ${fmtNum(r.llvm?.metrics?.native?.gc?.peak_heap_mib, 1, ' MiB')}`,
           '注: collection 边界统计值为分配下界',
         ], {
-          y: { position: 'left', ticks: { color: COLORS.tick, callback: v => `≥${Number(v.toPrecision(6))} GiB` }, grid: { color: COLORS.grid } },
-          yTime: { position: 'right', ticks: { color: COLORS.gcComplete, callback: v => `${Number(v.toPrecision(6))}s` }, grid: { drawOnChartArea: false } },
+          y: {
+            position: 'left',
+            border: { display: false },
+            ticks: { color: c.tick, font: { size: 10.5, family: 'ui-monospace, SFMono-Regular, Menlo, monospace' }, callback: v => `≥${Number(v.toPrecision(6))} GiB` },
+            grid: { color: c.grid },
+          },
+          yTime: {
+            position: 'right',
+            border: { display: false },
+            ticks: { color: c.gcComplete, font: { size: 10.5, family: 'ui-monospace, SFMono-Regular, Menlo, monospace' }, callback: v => `${Number(v.toPrecision(6))}s` },
+            grid: { drawOnChartArea: false },
+          },
         }),
       });
     }
 
     function renderCombinedTable(rows) {
-      const reversed = [...rows].reverse();
-      document.getElementById('table-count').textContent = `显示 ${reversed.length} 条记录`;
-      document.getElementById('runs-tbody').innerHTML = reversed.map(r => {
+      const series = seriesDefs();
+      const ordered = filterAndSortRows(rows, true);
+      document.getElementById('table-count').textContent = `显示 ${ordered.length} / ${rows.length} 条`;
+      const thead = document.getElementById('runs-thead');
+      if (thead) {
+        thead.innerHTML = tableHeadCombined();
+        bindSortHeaders();
+      }
+      document.getElementById('runs-tbody').innerHTML = ordered.map(r => {
         const commitUrl = `https://github.com/mlf-lang/mlf/commit/${encodeURIComponent(r.commit_sha)}`;
         const lg = r.llvm?.metrics?.wall_time?.ghc_s;
         const ng = r.ncg?.metrics?.wall_time?.ghc_s;
         const ghcCell = r.llvm && r.ncg
           ? `${fmtNum(lg, 1, 's')} / ${fmtNum(ng, 1, 's')}<span class="sub-val">NCG/LLVM ${fmtNum(ghcRunRatio(r), 3, '×')}</span>`
           : (r.llvm ? `${fmtNum(lg, 1, 's')} / —` : `— / ${fmtNum(ng, 1, 's')}`);
-        const laneCells = SERIES.slice(1).map(([key]) => {
+        const laneCells = series.slice(1).map(([key, _label, color]) => {
           const norm = ncgOverLlvmNorm(r, key);
           const lRow = r.llvm ? lane(r.llvm, key) : null;
           const nRow = r.ncg ? lane(r.ncg, key) : null;
           if (norm == null) {
-            if (r.llvm && !r.ncg) return `<td title="仅 LLVM">${fmtNum(lRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">仅 LLVM</span></td>`;
-            if (r.ncg && !r.llvm) return `<td title="仅 NCG">${fmtNum(nRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">仅 NCG</span></td>`;
+            if (r.llvm && !r.ncg) return `<td class="metric-cell" title="仅 LLVM">${fmtNum(lRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">仅 LLVM</span></td>`;
+            if (r.ncg && !r.llvm) return `<td class="metric-cell" title="仅 NCG">${fmtNum(nRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">仅 NCG</span></td>`;
             return '<td>—</td>';
           }
           const tip = `原始 NCG ${fmtNum(nRow?.wall_s, 1, 's')} / LLVM ${fmtNum(lRow?.wall_s, 1, 's')}`;
-          return `<td title="${escapeHtml(tip)}"><strong>${fmtNum(norm, 3, '×')}</strong><span class="sub-val">${fmtNum(nRow?.ratio_over_ghc_wall, 3, '×')} / ${fmtNum(lRow?.ratio_over_ghc_wall, 3, '×')}</span></td>`;
+          return `<td class="metric-cell" title="${escapeHtml(tip)}"><strong>${fmtNum(norm, 3, '×')}</strong><span class="sub-val">${fmtNum(nRow?.ratio_over_ghc_wall, 3, '×')} / ${fmtNum(lRow?.ratio_over_ghc_wall, 3, '×')}</span>${microBarHtml(norm, color)}</td>`;
         }).join('');
         const nRssB = r.ncg?.metrics?.peak_rss?.emlf_mib;
         const lRssB = r.llvm?.metrics?.peak_rss?.emlf_mib;
@@ -1555,20 +2182,29 @@
         const lBinC = r.llvm?.metrics?.native?.binary_mib;
         const binCell = `B ${fmtNum(nBinB, 2)}/${fmtNum(lBinB, 2)}<span class="sub-val">C ${fmtNum(nBinC, 2)}/${fmtNum(lBinC, 2)} MiB</span>`;
         const links = [];
-        if (r.llvm?.run_url) links.push(`<a href="${escapeHtml(r.llvm.run_url)}" target="_blank" rel="noopener">LLVM</a>`);
-        if (r.ncg?.run_url) links.push(`<a href="${escapeHtml(r.ncg.run_url)}" target="_blank" rel="noopener">NCG</a>`);
+        if (r.llvm?.run_url) links.push(`<a class="mono-link" href="${escapeHtml(r.llvm.run_url)}" target="_blank" rel="noopener">LLVM</a>`);
+        if (r.ncg?.run_url) links.push(`<a class="mono-link" href="${escapeHtml(r.ncg.run_url)}" target="_blank" rel="noopener">NCG</a>`);
         return `
           <tr>
             <td><a class="sha-link" href="${commitUrl}" target="_blank" rel="noopener">${escapeHtml(r.commit_short)}</a></td>
             <td class="msg-cell" title="${escapeHtml(r.commit_message)}">${escapeHtml(r.commit_message || '—')}</td>
-            <td>${escapeHtml(fmtDateShort(r.commit_date || r.timestamp_utc))}</td>
-            <td>${ghcCell}</td>
+            <td class="metric-cell">${escapeHtml(fmtDateShort(r.commit_date || r.timestamp_utc))}</td>
+            <td class="metric-cell">${ghcCell}</td>
             ${laneCells}
-            <td>${rssCell}</td>
-            <td>${binCell}</td>
+            <td class="metric-cell">${rssCell}</td>
+            <td class="metric-cell">${binCell}</td>
             <td>${links.length ? links.join(' · ') : '—'}</td>
           </tr>`;
       }).join('');
+    }
+
+    function refreshTable() {
+      if (STATE.loading || !STATE.visibleRows.length) return;
+      if (STATE.series === 'combined') {
+        renderCombinedTable(STATE.visibleRows);
+      } else {
+        renderTable(STATE.visibleRows);
+      }
     }
 
     function applyRange() {
@@ -1579,11 +2215,13 @@
         const commonCount = all.filter(r => r.llvm && r.ncg).length;
         const filtered = STATE.overlapOnly ? all.filter(r => r.llvm && r.ncg) : all;
         const slice = STATE.range === 'all' ? filtered : filtered.slice(-Number(STATE.range));
+        STATE.visibleRows = slice;
         const modeLabel = STATE.overlapOnly ? '仅共同提交' : '全部并集';
         const latestCommon = all.filter(r => r.llvm && r.ncg).slice(-1)[0];
         document.getElementById('range-summary').textContent =
           `共同提交 ${commonCount} 次 · 并集 ${all.length} 次 · ${modeLabel}展示 ${slice.length} 次` +
           (latestCommon ? `（最新共同 ${latestCommon.commit_short}）` : '');
+        renderCombinedKPIs(all);
         renderCombinedCharts(slice);
         renderCombinedTable(slice);
         return;
@@ -1592,12 +2230,14 @@
         const all = STATE.allEntries;
         if (!all.length) return;
         const slice = STATE.range === 'all' ? all : all.slice(-Number(STATE.range));
+        STATE.visibleRows = slice;
         const llvmCount = all.filter(e => e._backend === 'llvm').length;
         const ncgCount = all.filter(e => e._backend === 'mlf-ncg').length;
         const firstNcg = all.find(e => e._backend === 'mlf-ncg');
         document.getElementById('range-summary').textContent =
           `共 ${all.length} 次记录（历史 LLVM ${llvmCount} 次 + mlf-ncg ${ncgCount} 次）· 当前展示 ${slice.length} 次` +
           (firstNcg ? `（切换点 ${firstNcg.commit_short}）` : '');
+        renderKPIs(all);
         renderCharts(slice);
         renderTable(slice);
         return;
@@ -1605,12 +2245,54 @@
       if (!STATE.allEntries.length) return;
       const all = STATE.allEntries;
       const slice = STATE.range === 'all' ? all : all.slice(-Number(STATE.range));
-      const completeCount = all.filter(e => SERIES.every(([key]) => lane(e, key).wall_s != null)).length;
+      STATE.visibleRows = slice;
+      const defs = seriesDefs();
+      const completeCount = all.filter(e => defs.every(([key]) => lane(e, key).wall_s != null)).length;
       document.getElementById('range-summary').textContent =
         `共 ${all.length} 次记录（四条 MLF 路径齐全 ${completeCount} 次）· 当前展示 ${slice.length} 次（最新 ${all[all.length - 1].commit_short}）`;
+      renderKPIs(all);
       renderCharts(slice);
       renderTable(slice);
     }
+
+    function syncThemeIcons() {
+      const sun = document.getElementById('theme-icon-sun');
+      const moon = document.getElementById('theme-icon-moon');
+      if (sun) sun.style.display = STATE.theme === 'dark' ? 'block' : 'none';
+      if (moon) moon.style.display = STATE.theme === 'light' ? 'block' : 'none';
+    }
+
+    function applyTheme(theme) {
+      STATE.theme = theme === 'light' ? 'light' : 'dark';
+      document.documentElement?.setAttribute?.('data-theme', STATE.theme);
+      syncThemeIcons();
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem('mlf-perf-theme', STATE.theme);
+      } catch (_err) {}
+      if (!STATE.loading && (STATE.allEntries.length || STATE.combinedEntries.length)) {
+        applyRange();
+      }
+    }
+
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const saved = localStorage.getItem('mlf-perf-theme');
+        if (saved === 'light' || saved === 'dark') {
+          STATE.theme = saved;
+          document.documentElement?.setAttribute?.('data-theme', saved);
+        }
+      }
+    } catch (_err) {}
+    syncThemeIcons();
+
+    document.getElementById('theme-toggle')?.addEventListener?.('click', () => {
+      applyTheme(STATE.theme === 'dark' ? 'light' : 'dark');
+    });
+
+    document.getElementById('table-search')?.addEventListener?.('input', evt => {
+      STATE.search = evt.target?.value || '';
+      refreshTable();
+    });
 
     document.querySelectorAll('.range-select-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1641,6 +2323,7 @@
       STATE.loading = false;
       STATE.allEntries = [];
       STATE.combinedEntries = [];
+      STATE.visibleRows = [];
       dashboard.style.display = 'none';
       const kpiGrid = document.getElementById('kpi-grid');
       if (kpiGrid) kpiGrid.innerHTML = '';
@@ -1743,7 +2426,6 @@
         });
       }
       dashboard.style.display = 'block';
-      renderCombinedKPIs(merged);
       applyRange();
     }
 
@@ -1768,7 +2450,6 @@
       STATE.combinedEntries = [];
       STATE.allEntries = stitched;
       dashboard.style.display = 'block';
-      renderKPIs(stitched);
       applyRange();
     }
 
@@ -1781,6 +2462,7 @@
       STATE.loading = true;
       STATE.allEntries = [];
       STATE.combinedEntries = [];
+      STATE.visibleRows = [];
 
       document.querySelectorAll('.series-btn').forEach(b => {
         b.classList?.toggle?.('active', b.dataset?.series === key);
@@ -1844,7 +2526,6 @@
         STATE.loading = false;
         STATE.allEntries = entries;
         dashboard.style.display = 'block';
-        renderKPIs(entries);
         applyRange();
       } catch (err) {
         if (token !== STATE.loadToken) return;
