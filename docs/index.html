@@ -1120,6 +1120,30 @@
           </div>
           <div class="chart-wrap"><canvas id="chart-cross-seed-wall"></canvas></div>
         </div>
+
+        <div class="chart-card" id="pinned-codegen-ratio-panel" data-chart-card="chart-pinned-codegen-ratio" style="display:none;">
+          <div class="chart-header clickable" data-open-chart="chart-pinned-codegen-ratio">
+            <h3 class="chart-title" id="chart-title-pinned-codegen-ratio">11. 固定版本代码质量比（mlf@PIN）</h3>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-pinned-codegen-ratio">固定 mlf@PIN → frozen-108 · 剥离前端算法漂移</span>
+              <span class="chart-unit" id="pinned-codegen-ratio-summary"></span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-pinned-codegen-ratio" aria-label="展开固定版本代码质量比详图">↗ 详图</button>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="chart-pinned-codegen-ratio"></canvas></div>
+        </div>
+
+        <div class="chart-card" id="pinned-codegen-wall-panel" data-chart-card="chart-pinned-codegen-wall" style="display:none;">
+          <div class="chart-header clickable" data-open-chart="chart-pinned-codegen-wall">
+            <h3 class="chart-title" id="chart-title-pinned-codegen-wall">12. 固定版本绝对耗时（mlf@PIN）</h3>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-pinned-codegen-wall">秒 · GHC / LLVM / NCG 编固定 mlf@PIN</span>
+              <span class="chart-unit" id="pinned-codegen-wall-summary"></span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-pinned-codegen-wall" aria-label="展开固定版本绝对耗时详图">↗ 详图</button>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="chart-pinned-codegen-wall"></canvas></div>
+        </div>
       </section>
 
       <div class="section-eyebrow"><span>03 / 运行记录</span><span class="line"></span></div>
@@ -1320,6 +1344,14 @@
       'cross-seed-wall': [
         tr('10. 同轮不同 seed 绝对耗时', '10. Same-round multi-seed wall time'),
         tr('秒 · GHC / LLVM / NCG 三种子（固定 output=mlf-ncg）', 's · GHC / LLVM / NCG (output=mlf-ncg)'),
+      ],
+      'pinned-codegen-ratio': [
+        tr('11. 固定版本代码质量比（mlf@PIN）', '11. Pinned-MLF codegen ratio (mlf@PIN)'),
+        tr('固定 mlf@PIN → frozen-108 · 剥离前端算法漂移', 'fixed mlf@PIN → frozen-108 · zero frontend drift'),
+      ],
+      'pinned-codegen-wall': [
+        tr('12. 固定版本绝对耗时（mlf@PIN）', '12. Pinned-MLF absolute wall time (mlf@PIN)'),
+        tr('秒 · GHC / LLVM / NCG 编固定 mlf@PIN', 's · GHC / LLVM / NCG compiling mlf@PIN'),
       ],
     });
 
@@ -2805,6 +2837,171 @@
       });
     }
 
+    function renderPinnedCodegenPanel(rows) {
+      const ratioPanel = document.getElementById('pinned-codegen-ratio-panel');
+      const wallPanel = document.getElementById('pinned-codegen-wall-panel');
+      const ratioSummary = document.getElementById('pinned-codegen-ratio-summary');
+      const wallSummary = document.getElementById('pinned-codegen-wall-summary');
+      const readEntry = r => (STATE.series === 'combined' ? r.ncg : r);
+      const pinRows = rows.filter(r => readEntry(r)?.metrics?.pinned_codegen?.ratios);
+      if (!pinRows.length || STATE.series === 'llvm') {
+        if (ratioPanel) ratioPanel.style.display = 'none';
+        if (wallPanel) wallPanel.style.display = 'none';
+        for (const id of ['chart-pinned-codegen-ratio', 'chart-pinned-codegen-wall']) {
+          if (STATE.charts[id]) {
+            STATE.charts[id].destroy?.();
+            delete STATE.charts[id];
+            delete STATE.chartConfigs[id];
+          }
+        }
+        return;
+      }
+      if (ratioPanel) ratioPanel.style.display = 'block';
+      if (wallPanel) wallPanel.style.display = 'block';
+      const c = palette();
+      const labels = pinRows.map(r => r.commit_short);
+      const pinCommits = pinRows.map(r => readEntry(r)?.metrics?.pinned_codegen?.pin_commit || '');
+      const cohortSegment = {
+        borderColor: ctx => (pinCommits[ctx.p0DataIndex] !== pinCommits[ctx.p1DataIndex] ? 'rgba(0,0,0,0)' : undefined),
+      };
+      const ptRadius = pinRows.length <= 18 ? 3.2 : (pinRows.length <= 45 ? 1.8 : 0);
+      const latestEntry = readEntry(pinRows[pinRows.length - 1]);
+      const latestPin = latestEntry.metrics.pinned_codegen;
+      const pinTag = latestPin.pin_commit_short || String(latestPin.pin_commit || '').slice(0, 7);
+      if (ratioSummary) {
+        ratioSummary.textContent = `mlf@${pinTag}: NCG/LLVM ${fmtNum(latestPin.ratios?.ncg_over_llvm_wall, 3, '×')} · NCG/GHC ${fmtNum(latestPin.ratios?.ncg_over_ghc_wall, 3, '×')}`;
+      }
+      if (wallSummary) {
+        const l = latestPin.lanes || {};
+        wallSummary.textContent = `GHC/LLVM/NCG: ${fmtNum(l.ghc_seed?.wall_s, 1)} / ${fmtNum(l.llvm_seed?.wall_s, 1)} / ${fmtNum(l.ncg_seed?.wall_s, 1)}s`;
+      }
+
+      mountChart('chart-pinned-codegen-ratio', {
+        type: 'line',
+        plugins: [crosshairPlugin],
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'NCG@HEAD / LLVM@HEAD',
+              data: pinRows.map(r => readEntry(r)?.metrics?.pinned_codegen?.ratios?.ncg_over_llvm_wall ?? null),
+              borderColor: c.nativeFused,
+              backgroundColor: c.nativeFused,
+              borderWidth: 2.0,
+              pointRadius: ptRadius,
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+              segment: cohortSegment,
+            },
+            {
+              label: 'NCG@HEAD / GHC -O2',
+              data: pinRows.map(r => readEntry(r)?.metrics?.pinned_codegen?.ratios?.ncg_over_ghc_wall ?? null),
+              borderColor: c.native,
+              backgroundColor: c.native,
+              borderWidth: 1.9,
+              pointRadius: ptRadius,
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+              segment: cohortSegment,
+            },
+            {
+              label: 'LLVM@HEAD / GHC -O2',
+              data: pinRows.map(r => readEntry(r)?.metrics?.pinned_codegen?.ratios?.llvm_over_ghc_wall ?? null),
+              borderColor: c.emlf,
+              backgroundColor: c.emlf,
+              borderDash: [5, 4],
+              borderWidth: 1.5,
+              pointRadius: Math.max(0, ptRadius - 0.6),
+              pointStyle: 'rectRot',
+              pointHoverRadius: 4,
+              tension: 0.2,
+              fill: false,
+              segment: cohortSegment,
+            },
+            {
+              label: tr('1.0× 基线（持平）', '1.0× baseline (parity)'),
+              data: pinRows.map(() => 1),
+              borderColor: c.baseline,
+              backgroundColor: c.baseline,
+              borderDash: [4, 4],
+              borderWidth: 1.1,
+              pointRadius: 0,
+              fill: false,
+            },
+          ],
+        },
+        options: commonChartOptions(pinRows, r => {
+          const pc = readEntry(r)?.metrics?.pinned_codegen;
+          if (!pc) return [];
+          const l = pc.lanes || {};
+          return [
+            `Pinned mlf@${pc.pin_commit_short || String(pc.pin_commit || '').slice(0, 7)} → frozen-108 (mlf-ncg)`,
+            `${tr('原始耗时', 'Raw wall')}: GHC ${fmtNum(l.ghc_seed?.wall_s, 1, 's')} / LLVM ${fmtNum(l.llvm_seed?.wall_s, 1, 's')} / NCG ${fmtNum(l.ncg_seed?.wall_s, 1, 's')}`,
+          ];
+        }, { y: yAxisConfig('×', { suggestedMax: 1.05 }) }),
+      });
+
+      mountChart('chart-pinned-codegen-wall', {
+        type: 'line',
+        plugins: [crosshairPlugin],
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'HEAD mlf-ncg',
+              data: pinRows.map(r => readEntry(r)?.metrics?.pinned_codegen?.lanes?.ncg_seed?.wall_s ?? null),
+              borderColor: c.nativeFused,
+              backgroundColor: c.nativeFused,
+              borderWidth: 2.0,
+              pointRadius: ptRadius,
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+              segment: cohortSegment,
+            },
+            {
+              label: 'HEAD LLVM + Clang -O2',
+              data: pinRows.map(r => readEntry(r)?.metrics?.pinned_codegen?.lanes?.llvm_seed?.wall_s ?? null),
+              borderColor: c.nativeFused,
+              backgroundColor: c.nativeFused,
+              borderDash: [5, 4],
+              borderWidth: 1.6,
+              pointRadius: Math.max(0, ptRadius - 0.6),
+              pointStyle: 'rectRot',
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+              segment: cohortSegment,
+            },
+            {
+              label: tr('GHC -O2 常量参考', 'GHC -O2 constant ref'),
+              data: pinRows.map(r => readEntry(r)?.metrics?.pinned_codegen?.lanes?.ghc_seed?.wall_s ?? null),
+              borderColor: c.emlf,
+              backgroundColor: c.emlf,
+              borderDash: [2, 3],
+              borderWidth: 1.5,
+              pointRadius: Math.max(0, ptRadius - 0.6),
+              pointHoverRadius: 4,
+              tension: 0.2,
+              fill: false,
+              segment: cohortSegment,
+            },
+          ],
+        },
+        options: commonChartOptions(pinRows, r => {
+          const pc = readEntry(r)?.metrics?.pinned_codegen;
+          if (!pc) return [];
+          const s = pc.setup_wall_s || {};
+          return [
+            `Pinned mlf@${pc.pin_commit_short || String(pc.pin_commit || '').slice(0, 7)} · NCG/LLVM ${fmtNum(pc.ratios?.ncg_over_llvm_wall, 3, '×')} · NCG/GHC ${fmtNum(pc.ratios?.ncg_over_ghc_wall, 3, '×')}`,
+            `${tr('准备耗时（不计入）', 'Setup wall (excluded)')}: GHC ${fmtNum(s.ghc_seed, 1, 's')} / LLVM ${fmtNum(s.llvm_seed, 1, 's')} / NCG ${fmtNum(s.ncg_seed, 1, 's')}`,
+          ];
+        }, { y: yAxisConfig('s') }),
+      });
+    }
+
     function applyRange() {
       if (STATE.loading) return;
       if (STATE.series === 'combined') {
@@ -2824,6 +3021,7 @@
         renderCombinedKPIs(all);
         renderCombinedCharts(slice);
         renderCrossSeedPanel(slice);
+        renderPinnedCodegenPanel(slice);
         renderCombinedTable(slice);
         return;
       }
@@ -2843,6 +3041,7 @@
         renderKPIs(all);
         renderCharts(slice);
         renderCrossSeedPanel(slice);
+        renderPinnedCodegenPanel(slice);
         renderTable(slice);
         return;
       }
@@ -2858,6 +3057,7 @@
       renderKPIs(all);
       renderCharts(slice);
       renderCrossSeedPanel(slice);
+      renderPinnedCodegenPanel(slice);
       renderTable(slice);
     }
 
@@ -3589,6 +3789,34 @@
           'Absolute seconds still vary across runners (use the amber <code>GHC -O2</code> line as context); use Chart 9 ratios for cross-commit trends.'
         ),
       }),
+      'chart-pinned-codegen-ratio': () => ({
+        what: tr(
+          '<strong>链 A（#464）纯代码生成质量标尺</strong>：每轮用 <code>HEAD</code>（<code>mlf-ncg</code> / <code>LLVM</code> + <code>HEAD/runtime</code>）及常量 <code>GHC -O2</code> 编译<strong>同一个固定版本 <code>mlf@PIN</code></strong>，再计时三份 <code>emlf@PIN</code> 以 <code>output=mlf-ncg</code> 编译 <code>frozen-108</code> 的耗时比。',
+          '<strong>Chain A (#464) pure codegen quality ruler</strong>: every commit compiles the <strong>exact same pinned <code>mlf@PIN</code></strong> via <code>HEAD mlf-ncg</code>, <code>HEAD LLVM</code> (linking <code>HEAD/runtime</code>), and constant <code>GHC -O2</code>, then times all three compiling <code>frozen-108</code> with <code>output=mlf-ncg</code>.'
+        ),
+        how: [
+          tr('<strong>彻底剥离 <code>HEAD</code> 前端/算法变动</strong>，跨提交唯一变化的是后端代码生成质量与 <code>runtime/GC</code>。', '<strong>Completely isolates backend codegen &amp; <code>runtime/GC</code></strong> from <code>HEAD</code> frontend/algorithm changes across commits.'),
+          tr('低于 <code>1.0×</code> 表示 <code>HEAD mlf-ncg</code> 生成的二进制跑得比 <code>LLVM + Clang -O2</code> 或 <code>GHC -O2</code> 更快。', 'Below <code>1.0×</code> means <code>HEAD mlf-ncg</code> output runs faster than <code>LLVM + Clang -O2</code> or <code>GHC -O2</code>.'),
+        ],
+        note: tr(
+          '若未来因语言/ABI 破坏性变更升级 <code>pin_commit</code>，不同 cohort 间会自动断开连线，避免跨版本混比。',
+          'If <code>pin_commit</code> is ever bumped for an intentional ABI/language break, segments break cleanly across cohorts.'
+        ),
+      }),
+      'chart-pinned-codegen-wall': () => ({
+        what: tr(
+          '固定 <code>mlf@PIN</code> 分别由 <code>HEAD mlf-ncg</code>、<code>HEAD LLVM + Clang -O2</code> 与常量 <code>GHC -O2</code> 编译后，在同轮同机上执行 <code>frozen-108</code>（<code>fused</code>，<code>output=mlf-ncg</code>）的<strong>绝对耗时（秒）</strong>。',
+          '<strong>Absolute wall time (s)</strong> of pinned <code>mlf@PIN</code> compiled by <code>HEAD mlf-ncg</code>, <code>HEAD LLVM + Clang -O2</code>, and constant <code>GHC -O2</code> running <code>frozen-108</code> (<code>fused</code>, <code>output=mlf-ncg</code>) in the same round.'
+        ),
+        how: [
+          tr('<strong>实线 = <code>HEAD mlf-ncg</code>，虚线菱形 = <code>HEAD LLVM</code>，细点线 = 常量 <code>GHC -O2</code></strong>。', '<strong>Solid = <code>HEAD mlf-ncg</code>, dashed diamond = <code>HEAD LLVM</code>, dotted = constant <code>GHC -O2</code>.</strong>'),
+          tr('同一列内的秒数差直观反映纯运行速度差距；跨提交判断趋势请结合左侧图 11 归一化比值。', 'Vertical gaps in one column show exact runtime differences; use Chart 11 ratios for cross-commit trends.'),
+        ],
+        note: tr(
+          '<code>GHC -O2</code> 编译的是恒定不变的 <code>mlf@PIN</code>，因此蓝线波动纯属 CI runner 机器快慢，可直接作跨轮背景参考。',
+          '<code>GHC -O2</code> compiles the immutable <code>mlf@PIN</code>, so blue-line movement reflects pure CI runner variance.'
+        ),
+      }),
     };
 
     function medianOf(nums) {
@@ -3728,6 +3956,45 @@
           },
         ];
       }
+      if (chartId === 'chart-pinned-codegen-ratio') {
+        const read = r => (STATE.series === 'combined' ? r.ncg : r)?.metrics?.pinned_codegen?.ratios?.ncg_over_llvm_wall;
+        return seriesStats(rows, read, '×', 3, true);
+      }
+      if (chartId === 'chart-pinned-codegen-wall') {
+        const readEntry = r => (STATE.series === 'combined' ? r.ncg : r);
+        const pinRows = rows.filter(r => readEntry(r)?.metrics?.pinned_codegen?.ratios);
+        if (!pinRows.length) return [];
+        const latest = readEntry(pinRows[pinRows.length - 1]);
+        const pc = latest.metrics.pinned_codegen;
+        const l = pc.lanes || {};
+        const nW = l.ncg_seed?.wall_s;
+        const lW = l.llvm_seed?.wall_s;
+        const gW = l.ghc_seed?.wall_s;
+        const diff = nW != null && lW != null ? (nW - lW) : null;
+        return [
+          {
+            label: `${tr('最新', 'Latest')} HEAD mlf-ncg (${latest.commit_short})`,
+            value: fmtNum(nW, 1, ' s'),
+            note: `vs LLVM: ${diff == null ? '—' : `${diff >= 0 ? '+' : ''}${diff.toFixed(1)} s`} (${fmtNum(pc.ratios?.ncg_over_llvm_wall, 3, '×')})`,
+            color: diff != null ? (diff <= 0 ? 'var(--good)' : 'var(--bad)') : undefined,
+          },
+          {
+            label: `${tr('最新', 'Latest')} HEAD LLVM`,
+            value: fmtNum(lW, 1, ' s'),
+            note: `vs GHC: ${fmtNum(pc.ratios?.llvm_over_ghc_wall, 3, '×')}`,
+          },
+          {
+            label: `${tr('常量参考', 'Constant ref')} GHC -O2`,
+            value: fmtNum(gW, 1, ' s'),
+            note: `NCG/GHC: ${fmtNum(pc.ratios?.ncg_over_ghc_wall, 3, '×')}`,
+          },
+          {
+            label: 'Pinned Cohort',
+            value: `mlf@${pc.pin_commit_short || String(pc.pin_commit || '').slice(0, 7)}`,
+            note: tr(`有效样本 ${pinRows.length} 个`, `${pinRows.length} valid samples`),
+          },
+        ];
+      }
       if (STATE.series === 'combined') {
         if (chartId === 'chart-wall') return seriesStats(rows, r => (r.ncg ? lane(r.ncg, 'hosted_fused').ratio_over_ghc_wall : null), '×', 3, true);
         if (chartId === 'chart-ratio') return seriesStats(rows, r => ncgOverLlvmNorm(r, 'hosted_fused'), '×', 3, true);
@@ -3775,6 +4042,14 @@
       };
     }
 
+    function availableChartIds() {
+      const out = [...CHART_ORDER];
+      for (const extra of ['chart-cross-seed', 'chart-cross-seed-wall', 'chart-pinned-codegen-ratio', 'chart-pinned-codegen-wall']) {
+        if (STATE.chartConfigs[extra]) out.push(extra);
+      }
+      return out;
+    }
+
     function openChartModal(chartId) {
       const cfg = STATE.chartConfigs[chartId];
       if (!cfg) return;
@@ -3783,9 +4058,7 @@
       STATE.modal.kind = 'chart';
       STATE.modal.id = chartId;
 
-      const availableCharts = STATE.chartConfigs['chart-cross-seed']
-        ? [...CHART_ORDER, 'chart-cross-seed', 'chart-cross-seed-wall']
-        : CHART_ORDER;
+      const availableCharts = availableChartIds();
       const idx = availableCharts.indexOf(chartId);
       const shortKey = chartId.replace('chart-', '');
       const titleEl = document.getElementById(`chart-title-${shortKey}`);
@@ -3956,9 +4229,7 @@
     function stepModal(delta) {
       if (!STATE.modal.kind) return;
       if (STATE.modal.kind === 'chart') {
-        const available = STATE.chartConfigs['chart-cross-seed']
-          ? [...CHART_ORDER, 'chart-cross-seed', 'chart-cross-seed-wall']
-          : CHART_ORDER;
+        const available = availableChartIds();
         const idx = available.indexOf(STATE.modal.id);
         const next = available[(idx + delta + available.length) % available.length];
         openChartModal(next);

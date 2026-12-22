@@ -516,6 +516,44 @@ ready.then(async () => {
   assert.equal(charts['chart-cross-seed-wall'].data.datasets[2].data[0], 50);
   assert.match(elements.get('cross-seed-summary').textContent, /Fused 0\.800× \/ Split 1\.100×/);
   assert.match(elements.get('cross-seed-wall-summary').textContent, /Fused GHC\/LLVM\/NCG: 50\.0 \/ 75\.0 \/ 60\.0s/);
+  assert.equal(elements.get('pinned-codegen-ratio-panel').style.display, 'none');
+  assert.equal(elements.get('pinned-codegen-wall-panel').style.display, 'none');
+
+  // 7b. Pinned-MLF longitudinal codegen quality charts (Charts 11 & 12) render when metrics.pinned_codegen exists.
+  const pinnedEntry = structuredClone(crossEntry);
+  pinnedEntry.metrics.pinned_codegen = {
+    schema: 'pinned-codegen-v1',
+    pin_commit: 'b58dab38143101ee877f81bdeeb403514900e07a',
+    pin_commit_short: 'b58dab3',
+    output_backend: 'mlf-ncg',
+    setup_wall_s: { ghc_seed: 0.0, llvm_seed: 70.0, ncg_seed: 45.0 },
+    lanes: {
+      ghc_seed: { wall_s: 44.0, cpu_s: 44.0, peak_rss_mib: 800 },
+      llvm_seed: { wall_s: 56.0, cpu_s: 56.0, peak_rss_mib: 900 },
+      ncg_seed: { wall_s: 50.0, cpu_s: 50.0, peak_rss_mib: 850 },
+    },
+    ratios: {
+      ncg_over_llvm_wall: 0.892857,
+      ncg_over_ghc_wall: 1.136364,
+      llvm_over_ghc_wall: 1.272727,
+    },
+  };
+  mockResponses['./data/history-ncg.json'] = {
+    ok: true,
+    status: 200,
+    json: async () => ({ schema: 'mlf-perf-history-ncg-v1', backend: 'mlf-ncg', updated_at: '2026-12-22T00:00:00Z', entries: [pinnedEntry] }),
+  };
+  btnNcg.click();
+  await flush();
+  assert.equal(elements.get('pinned-codegen-ratio-panel').style.display, 'block');
+  assert.equal(elements.get('pinned-codegen-wall-panel').style.display, 'block');
+  assert.equal(charts['chart-pinned-codegen-ratio'].data.datasets.length, 4);
+  assert.equal(charts['chart-pinned-codegen-ratio'].data.datasets[0].data[0], 0.892857);
+  assert.equal(charts['chart-pinned-codegen-wall'].data.datasets.length, 3);
+  assert.equal(charts['chart-pinned-codegen-wall'].data.datasets[0].data[0], 50.0);
+  assert.equal(charts['chart-pinned-codegen-wall'].data.datasets[2].data[0], 44.0);
+  assert.match(elements.get('pinned-codegen-ratio-summary').textContent, /mlf@b58dab3: NCG\/LLVM 0\.893×/);
+  assert.match(elements.get('pinned-codegen-wall-summary').textContent, /GHC\/LLVM\/NCG: 44\.0 \/ 56\.0 \/ 50\.0s/);
 
   // 8. Language switch (zh <-> en) updates static controls, chart headers, summaries, tables, and modal.
   btnLangEn.click();
@@ -526,8 +564,11 @@ ready.then(async () => {
   assert.equal(elements.get('chart-title-wall').textContent, '1. Cold build wall time');
   assert.equal(elements.get('chart-title-cross-seed').textContent, '9. Same-round seed ratio (NCG / LLVM)');
   assert.equal(elements.get('chart-title-cross-seed-wall').textContent, '10. Same-round multi-seed wall time');
+  assert.equal(elements.get('chart-title-pinned-codegen-ratio').textContent, '11. Pinned-MLF codegen ratio (mlf@PIN)');
+  assert.equal(elements.get('chart-title-pinned-codegen-wall').textContent, '12. Pinned-MLF absolute wall time (mlf@PIN)');
   assert.equal(charts['chart-cross-seed'].data.datasets[2].label, '1.0× baseline (parity)');
   assert.equal(charts['chart-cross-seed-wall'].data.datasets[6].label, 'GHC -O2 ref');
+  assert.equal(charts['chart-pinned-codegen-wall'].data.datasets[2].label, 'GHC -O2 constant ref');
   assert.match(elements.get('cross-seed-summary').textContent, /^Latest /);
   assert.match(elements.get('table-count').textContent, /^Showing /);
   assert.match(elements.get('runs-thead').innerHTML, /<th>Message<\/th>/);
