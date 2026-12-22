@@ -288,6 +288,30 @@
     }
     .kpi-card:hover { border-color: var(--border-strong); }
 
+    .kpi-card.clickable {
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, transform 0.12s;
+    }
+    .kpi-card.clickable:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .kpi-card.clickable:focus-visible {
+      outline: 2px solid var(--text-2);
+      outline-offset: 2px;
+    }
+
+    .kpi-expand {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      opacity: 0.45;
+      transition: opacity 0.15s, color 0.15s;
+      flex: 0 0 auto;
+    }
+    .kpi-card:hover .kpi-expand { opacity: 1; color: var(--text); }
+
     .kpi-top {
       display: flex;
       align-items: center;
@@ -429,9 +453,220 @@
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: baseline;
+      align-items: center;
       gap: 8px;
       margin-bottom: 12px;
+    }
+
+    .chart-header-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .chart-header.clickable {
+      cursor: pointer;
+    }
+
+    .chart-expand-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.67rem;
+      padding: 2px 7px;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+    }
+    .chart-expand-btn:hover,
+    .chart-card:hover .chart-expand-btn {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--surface-hover);
+    }
+
+    /* ── Detail Modal ───────────────────────────────────────── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    html[data-theme="light"] .modal-backdrop {
+      background: rgba(9, 9, 11, 0.36);
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-panel {
+      width: min(1140px, 100%);
+      max-height: min(92vh, 960px);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
+    }
+    html[data-theme="light"] .modal-panel {
+      box-shadow: 0 24px 64px rgba(9, 9, 11, 0.16);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-eyebrow {
+      font-family: var(--mono);
+      font-size: 0.69rem;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .modal-subtitle {
+      margin-top: 2px;
+      font-size: 0.78rem;
+      color: var(--text-2);
+    }
+
+    .modal-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    .modal-body {
+      padding: 18px 22px 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .modal-chart-wrap {
+      position: relative;
+      height: 390px;
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px 10px;
+    }
+
+    .modal-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+
+    .modal-stat {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .modal-stat-label {
+      font-family: var(--mono);
+      font-size: 0.67rem;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+
+    .modal-stat-value {
+      font-family: var(--mono);
+      font-size: 1.02rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .modal-stat-note {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .modal-explain {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .explain-block {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .explain-block h4 {
+      margin: 0 0 6px;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--text-2);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .explain-block p,
+    .explain-block li {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--text-2);
+      line-height: 1.6;
+    }
+
+    .explain-block ul {
+      margin: 4px 0 0;
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .explain-block strong { color: var(--text); font-weight: 600; }
+
+    @media (max-width: 760px) {
+      .modal-backdrop { padding: 10px; }
+      .modal-header { padding: 14px 14px 12px; }
+      .modal-body { padding: 14px; }
+      .modal-chart-wrap { height: 290px; }
+      .modal-explain { grid-template-columns: 1fr; }
     }
 
     .chart-title {
@@ -731,10 +966,13 @@
       <section class="kpi-grid" id="kpi-grid"></section>
 
       <section class="charts-grid">
-        <div class="chart-card full-span">
-          <div class="chart-header">
+        <div class="chart-card full-span" data-chart-card="chart-wall">
+          <div class="chart-header clickable" data-open-chart="chart-wall">
             <h3 class="chart-title" id="chart-title-wall">1. 冷构建耗时</h3>
-            <span class="chart-unit" id="chart-unit-wall">秒 · 含 GHC 参考线</span>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-wall">秒 · 含 GHC 参考线</span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-wall" aria-label="展开冷构建耗时详图">↗ 详图</button>
+            </div>
           </div>
           <div class="chart-wrap hero"><canvas id="chart-wall"></canvas></div>
         </div>
@@ -742,18 +980,24 @@
 
       <div class="section-eyebrow"><span>01 / 比率与配对</span><span class="line"></span></div>
       <section class="charts-grid">
-        <div class="chart-card">
-          <div class="chart-header">
+        <div class="chart-card" data-chart-card="chart-ratio">
+          <div class="chart-header clickable" data-open-chart="chart-ratio">
             <h3 class="chart-title" id="chart-title-ratio">2. MLF / GHC 耗时比</h3>
-            <span class="chart-unit" id="chart-unit-ratio">低于 1× 表示快于 GHC</span>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-ratio">低于 1× 表示快于 GHC</span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-ratio" aria-label="展开耗时比详图">↗ 详图</button>
+            </div>
           </div>
           <div class="chart-wrap"><canvas id="chart-ratio"></canvas></div>
         </div>
 
-        <div class="chart-card">
-          <div class="chart-header">
+        <div class="chart-card" data-chart-card="chart-pairs">
+          <div class="chart-header clickable" data-open-chart="chart-pairs">
             <h3 class="chart-title" id="chart-title-pairs">3. 同轮耗时比</h3>
-            <span class="chart-unit" id="chart-unit-pairs">按编译器或构建路径配对</span>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-pairs">按编译器或构建路径配对</span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-pairs" aria-label="展开同轮耗时比详图">↗ 详图</button>
+            </div>
           </div>
           <div class="chart-wrap"><canvas id="chart-pairs"></canvas></div>
         </div>
@@ -761,42 +1005,57 @@
 
       <div class="section-eyebrow"><span>02 / 资源与产物</span><span class="line"></span></div>
       <section class="charts-grid">
-        <div class="chart-card">
-          <div class="chart-header">
+        <div class="chart-card" data-chart-card="chart-cpu">
+          <div class="chart-header clickable" data-open-chart="chart-cpu">
             <h3 class="chart-title" id="chart-title-cpu">4. CPU 时间</h3>
-            <span class="chart-unit" id="chart-unit-cpu">秒 · 用户态与内核态之和</span>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-cpu">秒 · 用户态与内核态之和</span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-cpu" aria-label="展开 CPU 时间详图">↗ 详图</button>
+            </div>
           </div>
           <div class="chart-wrap"><canvas id="chart-cpu"></canvas></div>
         </div>
 
-        <div class="chart-card">
-          <div class="chart-header">
+        <div class="chart-card" data-chart-card="chart-rss">
+          <div class="chart-header clickable" data-open-chart="chart-rss">
             <h3 class="chart-title" id="chart-title-rss">5. 峰值内存 Peak RSS</h3>
-            <span class="chart-unit" id="chart-unit-rss">MiB（wait4 ru_maxrss，越低越好）</span>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-rss">MiB（wait4 ru_maxrss，越低越好）</span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-rss" aria-label="展开峰值内存详图">↗ 详图</button>
+            </div>
           </div>
           <div class="chart-wrap"><canvas id="chart-rss"></canvas></div>
         </div>
 
-        <div class="chart-card">
-          <div class="chart-header">
+        <div class="chart-card" data-chart-card="chart-size">
+          <div class="chart-header clickable" data-open-chart="chart-size">
             <h3 class="chart-title" id="chart-title-size">6. 产物 / 二进制体积</h3>
-            <span class="chart-unit" id="chart-unit-size">MiB（report.json + 产物目录实测）</span>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-size">MiB（report.json + 产物目录实测）</span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-size" aria-label="展开产物体积详图">↗ 详图</button>
+            </div>
           </div>
           <div class="chart-wrap"><canvas id="chart-size"></canvas></div>
         </div>
 
-        <div class="chart-card">
-          <div class="chart-header">
+        <div class="chart-card" data-chart-card="chart-rts">
+          <div class="chart-header clickable" data-open-chart="chart-rts">
             <h3 class="chart-title" id="chart-title-rts">7. GHC RTS 确定性分配量</h3>
-            <span class="chart-unit" id="chart-unit-rts">GiB（Hosted fused 与 GHC -O2）</span>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-rts">GiB（Hosted fused 与 GHC -O2）</span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-rts" aria-label="展开 RTS 分配量详图">↗ 详图</button>
+            </div>
           </div>
           <div class="chart-wrap"><canvas id="chart-rts"></canvas></div>
         </div>
 
-        <div class="chart-card full-span">
-          <div class="chart-header">
+        <div class="chart-card full-span" data-chart-card="chart-bdwgc">
+          <div class="chart-header clickable" data-open-chart="chart-bdwgc">
             <h3 class="chart-title" id="chart-title-bdwgc">8. Native split GC 分配下界与耗时</h3>
-            <span class="chart-unit" id="chart-unit-bdwgc">左轴：≥GiB (collection 边界) · 右轴：秒 (s)</span>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-bdwgc">左轴：≥GiB (collection 边界) · 右轴：秒 (s)</span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-bdwgc" aria-label="展开 Native GC 详图">↗ 详图</button>
+            </div>
           </div>
           <div class="chart-wrap compact"><canvas id="chart-bdwgc"></canvas></div>
         </div>
@@ -840,6 +1099,28 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <div class="modal-eyebrow" id="modal-eyebrow"></div>
+          <h2 class="modal-title" id="modal-title"></h2>
+          <div class="modal-subtitle" id="modal-subtitle"></div>
+        </div>
+        <div class="modal-controls">
+          <button class="icon-btn" id="modal-prev" type="button" title="上一张 (←)" aria-label="上一张">←</button>
+          <button class="icon-btn" id="modal-next" type="button" title="下一张 (→)" aria-label="下一张">→</button>
+          <button class="icon-btn" id="modal-close" type="button" title="关闭 (Esc)" aria-label="关闭弹窗">×</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="modal-chart-wrap"><canvas id="modal-canvas"></canvas></div>
+        <div class="modal-stats" id="modal-stats"></div>
+        <div class="modal-explain" id="modal-explain"></div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const STATE = {
       series: 'continuous',
@@ -852,6 +1133,8 @@
       search: '',
       sort: { key: 'index', dir: 'desc' },
       charts: {},
+      chartConfigs: {},
+      modal: { kind: null, id: null, chart: null },
       loadToken: 0,
       loading: false,
     };
@@ -1319,10 +1602,11 @@
         };
       });
 
-      document.getElementById('kpi-grid').innerHTML = cards.map(c => `
-        <div class="kpi-card">
+      document.getElementById('kpi-grid').innerHTML = cards.map((c, idx) => `
+        <div class="kpi-card clickable" role="button" tabindex="0" data-open-kpi="${seriesDefs()[idx][0]}" aria-label="查看 ${c.label} 详图与解释">
           <div class="kpi-top">
             <div class="kpi-label"><span class="dot" style="background:${c.color}"></span>${c.label}</div>
+            <span class="kpi-expand" aria-hidden="true">↗</span>
           </div>
           <div class="kpi-main">
             <div class="kpi-value">${c.value}</div>
@@ -1332,6 +1616,7 @@
           ${c.spark}
         </div>
       `).join('');
+      bindCardInteractions();
     }
 
     function commonChartOptions(entries, extraTooltipLines, extraScales = {}) {
@@ -1445,6 +1730,7 @@
       if (STATE.charts[id]) {
         STATE.charts[id].destroy?.();
       }
+      STATE.chartConfigs[id] = config;
       const ctx = document.getElementById(id).getContext('2d');
       STATE.charts[id] = new Chart(ctx, config);
     }
@@ -1453,7 +1739,9 @@
       for (const id of Object.keys(STATE.charts)) {
         STATE.charts[id]?.destroy?.();
         delete STATE.charts[id];
+        delete STATE.chartConfigs[id];
       }
+      closeModal();
     }
 
     function renderCharts(entries) {
@@ -1917,10 +2205,12 @@
         spark: sparklineSvg(tail.map(r => ghcRunRatio(r)), c.ghc),
       });
 
-      document.getElementById('kpi-grid').innerHTML = cards.map(card => `
-        <div class="kpi-card">
+      const combinedKpiKeys = ['hosted_fused', 'hosted_split', 'native_fused', 'native_split', 'ghc'];
+      document.getElementById('kpi-grid').innerHTML = cards.map((card, idx) => `
+        <div class="kpi-card clickable" role="button" tabindex="0" data-open-kpi="${combinedKpiKeys[idx]}" aria-label="查看 ${card.label} 详图与解释">
           <div class="kpi-top">
             <div class="kpi-label"><span class="dot" style="background:${card.color}"></span>${card.label}</div>
+            <span class="kpi-expand" aria-hidden="true">↗</span>
           </div>
           <div class="kpi-main">
             <div class="kpi-value">${card.value}</div>
@@ -1930,6 +2220,7 @@
           ${card.spark}
         </div>
       `).join('');
+      bindCardInteractions();
     }
 
     function renderCombinedCharts(rows) {
@@ -2270,7 +2561,10 @@
         if (typeof localStorage !== 'undefined') localStorage.setItem('mlf-perf-theme', STATE.theme);
       } catch (_err) {}
       if (!STATE.loading && (STATE.allEntries.length || STATE.combinedEntries.length)) {
+        const reopen = STATE.modal.kind ? { kind: STATE.modal.kind, id: STATE.modal.id } : null;
         applyRange();
+        if (reopen?.kind === 'chart') openChartModal(reopen.id);
+        else if (reopen?.kind === 'kpi') openKpiModal(reopen.id);
       }
     }
 
@@ -2532,6 +2826,460 @@
         clearDashboardError(empty, dashboard, metaUpdated, `加载 ${meta.dataLabel} 失败：${err.message}`);
       }
     }
+
+    const CHART_ORDER = ['chart-wall', 'chart-ratio', 'chart-pairs', 'chart-cpu', 'chart-rss', 'chart-size', 'chart-rts', 'chart-bdwgc'];
+    const KPI_ORDER = ['ghc', 'hosted_fused', 'hosted_split', 'native_fused', 'native_split'];
+
+    const LANE_INFO = {
+      ghc: {
+        name: 'GHC -O2',
+        what: 'GHC 9.14.1 以 <code>-O2 -j1 -fforce-recomp</code> 单核冷编译同一份 108 模块源码（含最终链接）的参考耗时。',
+        how: '它不是优化对象，而是每轮用来消除云端 runner 波动的<strong>基准尺子</strong>。它的绝对波动通常反映 CI 机器本身快慢，而非代码变化。',
+        caveat: '不同 CI run 间 GHC 耗时可相差 <code>0.72×–1.51×</code>，跨后端比较时请优先看相对 GHC 的归一化比值。',
+      },
+      hosted_fused: {
+        name: 'Hosted fused (B)',
+        what: '由 <strong>GHC -O2 编译出的 <code>emlf</code></strong>，通过直连融合计划（<code>crate-plan-v1</code>）一次性冷构建并链接 108 模块目标程序的总耗时。',
+        how: '反映<strong>编译器本身（融合路径）</strong>在成熟 GHC 运行时下的构建效率；低于 GHC <code>1.0×</code> 即说明比 GHC 编得快。',
+        caveat: 'LLVM 后端包含 <code>source-to-llvm + llvm-to-object + link</code>；<code>mlf-ncg</code> 直接生成目标文件，绕过了 Clang/LLVM。',
+      },
+      hosted_split: {
+        name: 'Hosted split',
+        what: '由 GHC -O2 编译出的工具链走<strong>生产级多 crate 分包路径</strong>（<code>production-split-hosted-v1</code>）含原生链接的总耗时。',
+        how: '比 <code>fused</code> 更贴近真实日常 <code>mlfpkg</code> 构建体验（含分包调度、接口读写与逐 crate 链接）。',
+        caveat: '早期非矩阵历史提交未测此项，图上保留显式 <code>null</code> 断档，不会插值伪造。',
+      },
+      native_fused: {
+        name: 'Native fused',
+        what: '由 <strong>MLF 自己编译出的原生 <code>emlf</code></strong> 走融合计划（<code>crate-plan-native-v1</code>）冷构建并链接目标程序的总耗时。',
+        how: '与同轮 <code>Hosted fused</code> 的比值直接反映 <strong>MLF 生成代码的质量 vs GHC -O2</strong>（越接近 <code>1.0×</code> 越强）。',
+        caveat: '原生工具链的准备/自举耗时不计入此处计时；早期非矩阵提交未测此项，保留断档。',
+      },
+      native_split: {
+        name: 'Native split (C)',
+        what: '由 MLF 自己编译出的原生工具链走<strong>生产级多 crate 分包路径</strong>（<code>production-split-native-v1</code>）的总耗时。',
+        how: '最贴近<strong>完全脱离 GHC 的端到端真实编译体验</strong>；也是唯一同时衡量“原生代码质量 + 分包调度 + 原生链接”的指标。',
+        caveat: '对应图 8 的 Native GC 统计数据仅来自这条路径（记录自研 GC 的 collection 边界分配下界）。',
+      },
+    };
+
+    const CHART_EXPLAIN = {
+      'chart-wall': mode => mode === 'combined' ? {
+        what: '四条 MLF 路径在各自 CI run 中<strong>相对当轮 GHC -O2 的归一化耗时比</strong>（<code>MLF / GHC</code>）。实线为 <code>mlf-ncg</code>，虚线为历史 <code>LLVM</code>。',
+        how: ['同色 = 同一构建路径，<strong>实线 vs 虚线 = 后端差异</strong>；低于 <code>1.0×</code> 表示快于 GHC。', '因为已各自除以当轮 GHC，这张图是跨 CI run 最接近公平对照的指标。', '悬停任意图例项可高亮单条曲线并压暗其余。'],
+        note: '若某路径实线长期显著低于虚线，说明 <code>mlf-ncg</code> 带来的加速是真实稳定的，而非 runner 碰巧变快。',
+      } : {
+        what: '五条曲线（GHC 参考线 + 四条 MLF 构建路径）在 <code>ubuntu-24.04</code> 单核上冷编译并链接 Frozen 108 模块的<strong>墙钟总耗时（秒）</strong>。',
+        how: ['<strong>越低越快</strong>。重点观察 MLF 曲线是否位于琥珀色 GHC 参考线下方。', mode === 'continuous' ? '虚线菱形点为切换前历史 <code>LLVM</code>，实线圆点为切换后 <code>mlf-ncg</code>，纵向青色虚线标注切换点。' : '不同提交间可能受云端 runner 波动影响，判断回归请优先配合图 2 相对比值。', '鼠标悬停可看阶段拆解（IR/目标文件编译/链接）。'],
+        note: 'Native 工具链准备时间不计入本图耗时；缺少数据的旧提交保留断档。',
+      },
+      'chart-ratio': mode => mode === 'combined' ? {
+        what: '按路径计算的<strong>归一化加速比</strong>：<code>(mlf-ncg ÷ GHC) ÷ (LLVM ÷ GHC)</code>。',
+        how: ['<strong>低于 <code>1.0×</code> 表示 <code>mlf-ncg</code> 快于 <code>LLVM</code></strong>（例如 <code>0.60×</code> 代表快约 40%）。', '灰色虚线 <code>1.0×</code> 为持平基线。', 'hover 提示里同时列出未经 GHC 归一化的原始耗时比，方便排查极端 runner 噪音。'],
+        note: '只有在两组数据都覆盖的共同提交上才计算此比值，单侧提交显示为断档。',
+      } : {
+        what: '四条 MLF 构建路径相对<strong>同一轮 GHC -O2</strong> 的耗时比（<code>MLF wall ÷ GHC wall</code>）。',
+        how: ['<strong>低于 <code>1.0×</code> 即快于 GHC</strong>；越低说明编译效率相对优势越大。', '由于同轮同机除以 GHC，这张图能大幅抵消 GitHub 托管 runner 的性能抖动，是最适合盯趋势的核心指标。', mode === 'continuous' ? '可在切换点附近直观看到 <code>mlf-ncg</code> 带来的阶跃式下降。' : '悬停图例可单独聚焦某条路径。'],
+        note: '早于矩阵采集的老提交只有 <code>Hosted fused (B)</code> 和 <code>Native split (C)</code>。',
+      },
+      'chart-pairs': mode => mode === 'combined' ? {
+        what: '两组独立 CI run 的<strong>原始绝对冷构建耗时（秒）</strong>叠加展示（含各自当轮的 GHC）。',
+        how: ['实线为 <code>mlf-ncg</code>，虚线为 <code>LLVM</code>。', '由于两轮跑在不同的 runner 上，这里专门保留两条 GHC 参考线，方便一眼看出机器速度差异。'],
+        note: '<strong>切勿直接用本图原始秒数算跨后端加速比</strong>；请以图 1/2 的归一化指标为准。',
+      } : {
+        what: '<strong>同一轮 CI 内</strong>两两配对的编译器与路径开销比：拆分/融合（<code>split / fused</code>）与原生/宿主（<code>native / hosted</code>）。',
+        how: ['<code>split / fused</code>：衡量分包调度与独立链接的额外开销（越接近 <code>1.0×</code> 越好）。', '<code>native / hosted</code>：<strong>直接衡量 MLF 生成代码的质量 vs GHC -O2</strong>，同样越接近/低于 <code>1.0×</code> 越好。', '所有配对都取自同一轮 run，无跨轮误差。'],
+        note: '注意在 LLVM 后端中，<code>llvm-to-object</code> 阶段两边都跑同一个外部 Clang，会略微“稀释” <code>native / hosted</code> 差距。',
+      },
+      'chart-cpu': () => ({
+        what: '每个构建任务消耗的 <strong>CPU 总时间（用户态 + 内核态，秒）</strong>。',
+        how: ['单核任务下应非常接近墙钟耗时；若墙钟远大于 CPU 时间，说明存在明显 I/O 等待或宿主抢占。', '数值越低表示总计算工作量越少。'],
+        note: '跨 CI run 同样会受 CPU 频率和微架构差异影响。',
+      }),
+      'chart-rss': () => ({
+        what: '各构建路径的<strong>内核峰值常驻内存 Peak RSS</strong>（<code>wait4 ru_maxrss</code>，单位 MiB）。',
+        how: ['<strong>越低越省内存</strong>。内存占用基本不受 runner 速度影响，跨提交/跨后端可直接比较。', 'hover 提示里还包含 <code>sampled_process_tree_peak_rss</code>（采样进程树峰值）与前端峰值。'],
+        note: '<code>ru_maxrss</code> 反映子进程高水位；分包模式涉及多进程时请同时参考进程树采样值。',
+      }),
+      'chart-size': () => ({
+        what: '最终可执行二进制与中间产物的体积（MiB）：<code>Native split Binary</code>、<code>Hosted fused Binary</code>、<code>ghc -O2 Binary</code> 及 IR / <code>.o</code>。',
+        how: ['体积极少受机器速度影响，适合作为<strong>确定性回归监控</strong>。', '<code>LLVM</code> 后端生成的二进制通常小于 GHC；<code>mlf-ncg</code> 直出代码目前略大，随优化推进观察变化。', '连续趋势视图中 <code>Hosted fused</code> 统一使用两侧都有的 <code>program.o</code>，保证同口径衔接。'],
+        note: '<code>Native split</code> 的中间产物在 LLVM 为 LLVM IR（<code>.ll</code>），在 <code>mlf-ncg</code> 为目标文件（<code>objects</code>），切换处数值会跳变。',
+      }),
+      'chart-rts': () => ({
+        what: '<strong>GHC RTS 确定性堆分配总量（GiB）</strong>，统计 <code>Hosted fused</code> 与 <code>ghc -O2</code> 运行过程中累计分配的字节数。',
+        how: ['<strong>几乎零噪音</strong>！只要源码与算法不变，跨机器跑出的数值几乎完全一致。', '哪怕墙钟时间在抖，只要这里上涨就能立刻抓到真实的多余分配回归。'],
+        note: '该指标只适用于 GHC 托管运行时（Hosted），与原生自研 GC 分配口径不可直接比较。',
+      }),
+      'chart-bdwgc': () => ({
+        what: '<code>Native split</code> 路径下<strong>自研 / 原生 GC 的分配下界（左轴 ≥GiB）</strong>与<strong>回收耗时（右轴 秒）</strong>。',
+        how: ['左轴青色线越低通常意味着临时分配越少；右轴橙/红线表示完整 GC 与 World-stopped 停顿耗时。', '可用于观察运行时 GC 优化对停顿与内存周转的实际收益。'],
+        note: '<strong>重要口径</strong>：分配量是在 GC collection 边界采集的<strong>下界（≥）</strong>，不能直接和 GHC RTS 累计分配量横比。',
+      }),
+    };
+
+    function medianOf(nums) {
+      if (!nums.length) return null;
+      const sorted = [...nums].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+
+    function seriesStats(rows, readFn, unit, digits = 2, lowerIsBetter = true) {
+      const pts = [];
+      for (const r of rows) {
+        const v = readFn(r);
+        if (v != null && Number.isFinite(Number(v))) pts.push({ v: Number(v), sha: r.commit_short || '—', backend: r._backend });
+      }
+      if (!pts.length) return [];
+      const vals = pts.map(p => p.v);
+      const latest = pts[pts.length - 1];
+      const first = pts[0];
+      const med = medianOf(vals);
+      const minPt = pts.reduce((a, b) => (b.v < a.v ? b : a), pts[0]);
+      const maxPt = pts.reduce((a, b) => (b.v > a.v ? b : a), pts[0]);
+      const chg = pctChange(latest.v, first.v);
+      const chgSign = chg != null && chg > 0 ? '+' : '';
+      const chgColor = chg == null || Math.abs(chg) < 0.05
+        ? 'var(--text-2)'
+        : ((lowerIsBetter ? chg < 0 : chg > 0) ? 'var(--good)' : 'var(--bad)');
+      const latestTag = STATE.series === 'continuous' && latest.backend
+        ? `${latest.sha} · ${latest.backend === 'mlf-ncg' ? 'mlf-ncg' : 'LLVM'}`
+        : latest.sha;
+      const stats = [
+        { label: `最新 (${latestTag})`, value: fmtNum(latest.v, digits, unit), note: `有效样本 ${pts.length} 个` },
+        { label: '窗口中位数', value: fmtNum(med, digits, unit), note: `${first.sha} → ${latest.sha}` },
+        { label: '最低 / 最大', value: `${fmtNum(minPt.v, digits)} / ${fmtNum(maxPt.v, digits)}${unit}`, note: `${minPt.sha} · ${maxPt.sha}` },
+        { label: '区间变化', value: chg == null ? '—' : `${chgSign}${chg.toFixed(1)}%`, note: `${fmtNum(first.v, digits, unit)} → ${fmtNum(latest.v, digits, unit)}`, color: chgColor },
+      ];
+      if (STATE.series === 'continuous') {
+        const llvmVals = pts.filter(p => p.backend === 'llvm').map(p => p.v);
+        const ncgVals = pts.filter(p => p.backend === 'mlf-ncg').map(p => p.v);
+        if (llvmVals.length && ncgVals.length) {
+          const lm = medianOf(llvmVals);
+          const nm = medianOf(ncgVals);
+          const d = pctChange(nm, lm);
+          const ds = d != null && d > 0 ? '+' : '';
+          stats.push({
+            label: '分组中位 (LLVM → NCG)',
+            value: `${fmtNum(lm, digits)} → ${fmtNum(nm, digits)}${unit}`,
+            note: `${d == null ? '—' : `${ds}${d.toFixed(1)}%`} · 样本 ${llvmVals.length} / ${ncgVals.length}`,
+            color: d == null || Math.abs(d) < 0.05 ? 'var(--text-2)' : ((lowerIsBetter ? d < 0 : d > 0) ? 'var(--good)' : 'var(--bad)'),
+          });
+        }
+      }
+      return stats;
+    }
+
+    function renderModalStats(stats) {
+      const el = document.getElementById('modal-stats');
+      if (!el) return;
+      if (!stats.length) {
+        el.innerHTML = '<div class="modal-stat"><span class="modal-stat-label">统计</span><span class="modal-stat-value">暂无有效数据</span></div>';
+        return;
+      }
+      el.innerHTML = stats.map(s => `
+        <div class="modal-stat">
+          <span class="modal-stat-label">${escapeHtml(s.label)}</span>
+          <span class="modal-stat-value"${s.color ? ` style="color:${s.color}"` : ''}>${escapeHtml(s.value)}</span>
+          <span class="modal-stat-note">${escapeHtml(s.note || '')}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderModalExplain(explain) {
+      const el = document.getElementById('modal-explain');
+      if (!el) return;
+      const howHtml = Array.isArray(explain.how)
+        ? `<ul>${explain.how.map(line => `<li>${line}</li>`).join('')}</ul>`
+        : `<p>${explain.how}</p>`;
+      el.innerHTML = `
+        <div class="explain-block">
+          <h4>测的是什么</h4>
+          <p>${explain.what}</p>
+          <h4 style="margin-top:12px;">注意事项</h4>
+          <p>${explain.note}</p>
+        </div>
+        <div class="explain-block">
+          <h4>怎么读这张图</h4>
+          ${howHtml}
+        </div>
+      `;
+    }
+
+    function buildChartStats(chartId) {
+      const rows = STATE.visibleRows;
+      if (!rows.length) return [];
+      if (STATE.series === 'combined') {
+        if (chartId === 'chart-wall') return seriesStats(rows, r => (r.ncg ? lane(r.ncg, 'hosted_fused').ratio_over_ghc_wall : null), '×', 3, true);
+        if (chartId === 'chart-ratio') return seriesStats(rows, r => ncgOverLlvmNorm(r, 'hosted_fused'), '×', 3, true);
+        if (chartId === 'chart-pairs') return seriesStats(rows, r => (r.ncg ? lane(r.ncg, 'hosted_fused').wall_s : null), ' s', 1, true);
+        if (chartId === 'chart-cpu') return seriesStats(rows, r => (r.ncg ? lane(r.ncg, 'hosted_fused').cpu_s : null), ' s', 1, true);
+        if (chartId === 'chart-rss') return seriesStats(rows, r => (r.ncg ? lane(r.ncg, 'hosted_fused').peak_rss_mib : null), ' MiB', 0, true);
+        if (chartId === 'chart-size') return seriesStats(rows, r => r.ncg?.metrics?.artifact_size?.emlf_binary_mib, ' MiB', 2, true);
+        if (chartId === 'chart-rts') return seriesStats(rows, r => r.ncg?.metrics?.rts_allocated?.emlf_gib, ' GiB', 2, true);
+        if (chartId === 'chart-bdwgc') return seriesStats(rows, r => r.ncg?.metrics?.native?.gc?.observed_allocated_gib, ' GiB', 2, true);
+        return [];
+      }
+      if (chartId === 'chart-wall') return seriesStats(rows, e => lane(e, 'hosted_fused').wall_s, ' s', 1, true);
+      if (chartId === 'chart-ratio') return seriesStats(rows, e => lane(e, 'hosted_fused').ratio_over_ghc_wall, '×', 3, true);
+      if (chartId === 'chart-pairs') return seriesStats(rows, e => e.metrics.matrix?.ratios?.fused_native_over_hosted, '×', 3, true);
+      if (chartId === 'chart-cpu') return seriesStats(rows, e => lane(e, 'hosted_fused').cpu_s, ' s', 1, true);
+      if (chartId === 'chart-rss') return seriesStats(rows, e => lane(e, 'hosted_fused').peak_rss_mib, ' MiB', 0, true);
+      if (chartId === 'chart-size') return seriesStats(rows, e => e.metrics.artifact_size?.emlf_binary_mib, ' MiB', 2, true);
+      if (chartId === 'chart-rts') return seriesStats(rows, e => e.metrics.rts_allocated?.emlf_gib, ' GiB', 2, true);
+      if (chartId === 'chart-bdwgc') return seriesStats(rows, e => e.metrics.native?.gc?.observed_allocated_gib, ' GiB', 2, true);
+      return [];
+    }
+
+    function cloneConfigForModal(src) {
+      const ds = (src.data?.datasets || []).map(d => ({
+        ...d,
+        borderWidth: Math.max(2.1, d.borderWidth ?? 1.8),
+        pointHoverRadius: 5.5,
+      }));
+      const xScale = src.options?.scales?.x || {};
+      return {
+        type: src.type || 'line',
+        plugins: src.plugins || [],
+        data: { labels: [...(src.data?.labels || [])], datasets: ds },
+        options: {
+          ...src.options,
+          animation: { duration: 160 },
+          scales: {
+            ...src.options?.scales,
+            x: {
+              ...xScale,
+              ticks: { ...xScale.ticks, maxTicksLimit: 16 },
+            },
+          },
+        },
+      };
+    }
+
+    function openChartModal(chartId) {
+      const cfg = STATE.chartConfigs[chartId];
+      if (!cfg) return;
+      const modal = document.getElementById('detail-modal');
+      if (!modal) return;
+      STATE.modal.kind = 'chart';
+      STATE.modal.id = chartId;
+
+      const idx = CHART_ORDER.indexOf(chartId);
+      const shortKey = chartId.replace('chart-', '');
+      const titleEl = document.getElementById(`chart-title-${shortKey}`);
+      const unitEl = document.getElementById(`chart-unit-${shortKey}`);
+      const modeName = { continuous: '连续趋势', combined: '合并对比', 'mlf-ncg': 'mlf-ncg', llvm: 'LLVM' }[STATE.series] || STATE.series;
+      document.getElementById('modal-eyebrow').textContent = `图表详图 · ${modeName} · ${idx + 1} / ${CHART_ORDER.length}`;
+      document.getElementById('modal-title').textContent = titleEl?.textContent || chartId;
+      document.getElementById('modal-subtitle').textContent = unitEl?.textContent || '';
+
+      renderModalStats(buildChartStats(chartId));
+      const explainFn = CHART_EXPLAIN[chartId];
+      renderModalExplain(explainFn ? explainFn(STATE.series) : { what: '—', how: '—', note: '—' });
+
+      STATE.modal.chart?.destroy?.();
+      modal.classList?.add?.('open');
+      if (document.body?.style) document.body.style.overflow = 'hidden';
+      const canvas = document.getElementById('modal-canvas');
+      if (canvas?.getContext) {
+        STATE.modal.chart = new Chart(canvas.getContext('2d'), cloneConfigForModal(cfg));
+      }
+    }
+
+    function openKpiModal(laneKey) {
+      const rows = STATE.visibleRows;
+      if (!rows.length) return;
+      const modal = document.getElementById('detail-modal');
+      if (!modal) return;
+      const c = palette();
+      const seriesMap = Object.fromEntries(seriesDefs().map(([k, label, color]) => [k, { label, color }]));
+      const info = LANE_INFO[laneKey] || LANE_INFO.hosted_fused;
+      const meta = seriesMap[laneKey] || { label: info.name, color: c.emlf };
+      const isCombined = STATE.series === 'combined';
+      const isContinuous = STATE.series === 'continuous';
+      const idx = KPI_ORDER.indexOf(laneKey);
+
+      STATE.modal.kind = 'kpi';
+      STATE.modal.id = laneKey;
+
+      const modeName = { continuous: '连续趋势', combined: '合并对比', 'mlf-ncg': 'mlf-ncg', llvm: 'LLVM' }[STATE.series] || STATE.series;
+      document.getElementById('modal-eyebrow').textContent = `KPI 详图 · ${modeName} · ${Math.max(1, idx + 1)} / ${KPI_ORDER.length}`;
+      document.getElementById('modal-title').textContent = isCombined
+        ? (laneKey === 'ghc' ? '当轮 GHC 差异 (NCG / LLVM)' : `${meta.label} · 归一化 NCG / LLVM`)
+        : `${meta.label} · 冷构建耗时`;
+      document.getElementById('modal-subtitle').textContent = isCombined
+        ? (laneKey === 'ghc' ? '跨 CI run 噪音参考 · 接近 1.0× 代表两轮机器速度一致' : '(NCG/GHC) ÷ (LLVM/GHC) · 低于 1.0× 表示 mlf-ncg 更快')
+        : (laneKey === 'ghc' ? 'GHC 9.14.1 -O2 -j1 单核冷构建耗时（秒）' : '单路径耗时与同轮 GHC 参考线对比（秒）');
+
+      const labels = rows.map(r => r.commit_short);
+      const ptRadius = rows.length <= 25 ? 3 : 1.5;
+      let datasets = [];
+      let yUnit = 's';
+      let plugins = [crosshairPlugin];
+      let cutoverIdx = -1;
+      let stats = [];
+
+      if (isCombined) {
+        yUnit = '×';
+        const read = laneKey === 'ghc' ? r => ghcRunRatio(r) : r => ncgOverLlvmNorm(r, laneKey);
+        datasets = [
+          {
+            label: laneKey === 'ghc' ? 'GHC NCG / LLVM' : `${meta.label} (NCG/LLVM 归一)`,
+            data: rows.map(read),
+            borderColor: meta.color,
+            backgroundColor: hexWithAlpha(meta.color, 0.12),
+            borderWidth: 2.2,
+            pointRadius: ptRadius,
+            pointHoverRadius: 5.5,
+            tension: 0.2,
+            fill: true,
+          },
+          {
+            label: '1.0× 基线（持平）',
+            data: rows.map(() => 1),
+            borderColor: c.baseline,
+            backgroundColor: c.baseline,
+            borderDash: [4, 4],
+            borderWidth: 1.2,
+            pointRadius: 0,
+            fill: false,
+          },
+        ];
+        stats = seriesStats(rows, read, '×', 3, laneKey !== 'ghc');
+      } else {
+        cutoverIdx = isContinuous ? rows.findIndex(e => e._backend === 'mlf-ncg') : -1;
+        if (isContinuous && cutoverIdx > 0) plugins = [crosshairPlugin, cutoverLinePlugin];
+        const segStyle = isContinuous ? {
+          pointRadius: rows.map(e => (e._backend === 'mlf-ncg' ? ptRadius : Math.max(0.5, ptRadius - 0.5))),
+          pointStyle: rows.map(e => (e._backend === 'mlf-ncg' ? 'circle' : 'rectRot')),
+          segment: { borderDash: ctx => (rows[ctx.p1DataIndex]?._backend === 'mlf-ncg' ? [] : [4, 4]) },
+        } : { pointRadius: ptRadius };
+        datasets.push({
+          label: `${meta.label} (s)`,
+          data: rows.map(e => lane(e, laneKey).wall_s ?? null),
+          borderColor: meta.color,
+          backgroundColor: hexWithAlpha(meta.color, 0.12),
+          borderWidth: 2.2,
+          pointHoverRadius: 5.5,
+          tension: 0.2,
+          fill: true,
+          ...segStyle,
+        });
+        if (laneKey !== 'ghc') {
+          datasets.push({
+            label: 'GHC -O2 参考 (s)',
+            data: rows.map(e => lane(e, 'ghc').wall_s ?? null),
+            borderColor: c.ghc,
+            backgroundColor: c.ghc,
+            borderWidth: 1.5,
+            borderDash: [4, 4],
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.2,
+            fill: false,
+          });
+        }
+        stats = seriesStats(rows, e => lane(e, laneKey).wall_s, ' s', 2, true);
+      }
+
+      renderModalStats(stats);
+      renderModalExplain({
+        what: info.what,
+        how: isCombined && laneKey !== 'ghc'
+          ? ['图中主曲线展示 <strong>(mlf-ncg ÷ GHC) ÷ (LLVM ÷ GHC)</strong>。', '虚线 <code>1.0×</code> 为持平基线；在线下方说明 <code>mlf-ncg</code> 快于 <code>LLVM</code>。', '右上角 <code>← / →</code> 可切换其它 KPI 卡片。']
+          : [info.how, isContinuous ? '虚线菱形为切换前历史 <code>LLVM</code>，实线圆点为切换后 <code>mlf-ncg</code>。' : '同一视图内已叠加 GHC 参考线（若适用），便于判断绝对变化是否来自机器波动。', '按 <code>Esc</code> 关闭，或用 <code>← / →</code> 连续浏览。'],
+        note: info.caveat,
+      });
+
+      const opts = commonChartOptions(rows, r => {
+        if (isCombined) {
+          if (laneKey === 'ghc') {
+            return [`LLVM GHC: ${fmtNum(r.llvm?.metrics?.wall_time?.ghc_s, 1, 's')} | NCG GHC: ${fmtNum(r.ncg?.metrics?.wall_time?.ghc_s, 1, 's')}`];
+          }
+          const n = r.ncg ? lane(r.ncg, laneKey) : null;
+          const l = r.llvm ? lane(r.llvm, laneKey) : null;
+          return [`原始 NCG ${fmtNum(n?.wall_s, 1, 's')} / LLVM ${fmtNum(l?.wall_s, 1, 's')}`, `GHC NCG/LLVM: ${fmtNum(ghcRunRatio(r), 3, '×')}`];
+        }
+        const row = lane(r, laneKey);
+        return laneKey === 'ghc' ? [] : [`相对 GHC: ${fmtNum(row.ratio_over_ghc_wall, 3, '×')}`];
+      }, { y: yAxisConfig(yUnit) });
+      if (isContinuous && cutoverIdx > 0) {
+        opts.plugins.cutoverLine = { index: cutoverIdx, label: `mlf-ncg (${rows[cutoverIdx].commit_short}) →` };
+      }
+
+      STATE.modal.chart?.destroy?.();
+      modal.classList?.add?.('open');
+      if (document.body?.style) document.body.style.overflow = 'hidden';
+      const canvas = document.getElementById('modal-canvas');
+      if (canvas?.getContext) {
+        STATE.modal.chart = new Chart(canvas.getContext('2d'), {
+          type: 'line',
+          plugins,
+          data: { labels, datasets },
+          options: opts,
+        });
+      }
+    }
+
+    function stepModal(delta) {
+      if (!STATE.modal.kind) return;
+      if (STATE.modal.kind === 'chart') {
+        const idx = CHART_ORDER.indexOf(STATE.modal.id);
+        const next = CHART_ORDER[(idx + delta + CHART_ORDER.length) % CHART_ORDER.length];
+        openChartModal(next);
+      } else {
+        const order = STATE.series === 'combined'
+          ? ['hosted_fused', 'hosted_split', 'native_fused', 'native_split', 'ghc']
+          : KPI_ORDER;
+        const idx = order.indexOf(STATE.modal.id);
+        const next = order[(idx + delta + order.length) % order.length];
+        openKpiModal(next);
+      }
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('detail-modal');
+      modal?.classList?.remove?.('open');
+      if (document.body?.style) document.body.style.overflow = '';
+      STATE.modal.chart?.destroy?.();
+      STATE.modal.chart = null;
+      STATE.modal.kind = null;
+      STATE.modal.id = null;
+    }
+
+    function bindCardInteractions() {
+      const grid = document.getElementById('kpi-grid');
+      grid?.querySelectorAll?.('[data-open-kpi]').forEach(card => {
+        card.addEventListener?.('click', () => openKpiModal(card.dataset.openKpi));
+        card.addEventListener?.('keydown', evt => {
+          if (evt.key === 'Enter' || evt.key === ' ') {
+            evt.preventDefault?.();
+            openKpiModal(card.dataset.openKpi);
+          }
+        });
+      });
+    }
+
+    document.querySelectorAll?.('[data-open-chart]')?.forEach?.(el => {
+      el.addEventListener?.('click', evt => {
+        evt.stopPropagation?.();
+        openChartModal(el.dataset.openChart);
+      });
+    });
+
+    document.getElementById('modal-close')?.addEventListener?.('click', closeModal);
+    document.getElementById('modal-prev')?.addEventListener?.('click', () => stepModal(-1));
+    document.getElementById('modal-next')?.addEventListener?.('click', () => stepModal(1));
+    document.getElementById('detail-modal')?.addEventListener?.('click', evt => {
+      if (evt.target?.id === 'detail-modal') closeModal();
+    });
+    document.addEventListener?.('keydown', evt => {
+      if (!STATE.modal.kind) return;
+      if (evt.key === 'Escape') closeModal();
+      else if (evt.key === 'ArrowLeft') stepModal(-1);
+      else if (evt.key === 'ArrowRight') stepModal(1);
+    });
 
     loadSeries('continuous');
   </script>
