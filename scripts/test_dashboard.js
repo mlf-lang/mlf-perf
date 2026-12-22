@@ -503,9 +503,15 @@ ready.then(async () => {
   btnNcg.click();
   await flush();
   assert.equal(elements.get('cross-seed-panel').style.display, 'block');
+  assert.equal(elements.get('cross-seed-wall-panel').style.display, 'block');
   assert.equal(charts['chart-cross-seed'].data.datasets[0].data[0], 0.8);
   assert.equal(charts['chart-cross-seed'].data.datasets[1].data[0], 1.1);
+  assert.equal(charts['chart-cross-seed-wall'].data.datasets.length, 7);
+  assert.equal(charts['chart-cross-seed-wall'].data.datasets[0].data[0], 60);
+  assert.equal(charts['chart-cross-seed-wall'].data.datasets[1].data[0], 75);
+  assert.equal(charts['chart-cross-seed-wall'].data.datasets[2].data[0], 50);
   assert.match(elements.get('cross-seed-summary').textContent, /Fused 0\.800× \/ Split 1\.100×/);
+  assert.match(elements.get('cross-seed-wall-summary').textContent, /Fused GHC\/LLVM\/NCG: 50\.0 \/ 75\.0 \/ 60\.0s/);
 
   console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, combined view, and continuous trend view.');
 }).catch(err => {

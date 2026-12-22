@@ -1060,16 +1060,28 @@
           <div class="chart-wrap compact"><canvas id="chart-bdwgc"></canvas></div>
         </div>
 
-        <div class="chart-card full-span" id="cross-seed-panel" data-chart-card="chart-cross-seed" style="display:none;">
+        <div class="chart-card" id="cross-seed-panel" data-chart-card="chart-cross-seed" style="display:none;">
           <div class="chart-header clickable" data-open-chart="chart-cross-seed">
-            <h3 class="chart-title" id="chart-title-cross-seed">9. 同轮代码质量对决：NCG-seed vs LLVM-seed</h3>
+            <h3 class="chart-title" id="chart-title-cross-seed">9. 同轮 seed 速度比（NCG / LLVM）</h3>
             <div class="chart-header-meta">
-              <span class="chart-unit" id="chart-unit-cross-seed">固定 output=mlf-ncg（无 Clang 稀释）· 低于 1× 表示 mlf-ncg 编出的 emlf 更快</span>
+              <span class="chart-unit" id="chart-unit-cross-seed">固定 output=mlf-ncg · 低于 1× 表示 NCG-seed 更快</span>
               <span class="chart-unit" id="cross-seed-summary"></span>
-              <button class="chart-expand-btn" type="button" data-open-chart="chart-cross-seed" aria-label="展开同轮代码质量对决详图">↗ 详图</button>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-cross-seed" aria-label="展开同轮 seed 速度比详图">↗ 详图</button>
             </div>
           </div>
-          <div class="chart-wrap compact"><canvas id="chart-cross-seed"></canvas></div>
+          <div class="chart-wrap"><canvas id="chart-cross-seed"></canvas></div>
+        </div>
+
+        <div class="chart-card" id="cross-seed-wall-panel" data-chart-card="chart-cross-seed-wall" style="display:none;">
+          <div class="chart-header clickable" data-open-chart="chart-cross-seed-wall">
+            <h3 class="chart-title" id="chart-title-cross-seed-wall">10. 同轮不同 seed 绝对耗时</h3>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-cross-seed-wall">秒 · GHC / LLVM / NCG 三种子（固定 output=mlf-ncg）</span>
+              <span class="chart-unit" id="cross-seed-wall-summary"></span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-cross-seed-wall" aria-label="展开同轮不同 seed 绝对耗时详图">↗ 详图</button>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="chart-cross-seed-wall"></canvas></div>
         </div>
       </section>
 
@@ -2512,27 +2524,38 @@
 
     function renderCrossSeedPanel(rows) {
       const panel = document.getElementById('cross-seed-panel');
+      const wallPanel = document.getElementById('cross-seed-wall-panel');
       const summary = document.getElementById('cross-seed-summary');
-      const source = STATE.series === 'combined' ? rows.map(r => r.ncg).filter(Boolean) : rows;
-      const hasAny = source.some(e => e?.metrics?.cross_seed_llvm?.ratios);
-      if (!hasAny || STATE.series === 'llvm') {
+      const wallSummary = document.getElementById('cross-seed-wall-summary');
+      const readEntry = r => (STATE.series === 'combined' ? r.ncg : r);
+      const crossRows = rows.filter(r => readEntry(r)?.metrics?.cross_seed_llvm?.ratios);
+      if (!crossRows.length || STATE.series === 'llvm') {
         if (panel) panel.style.display = 'none';
-        if (STATE.charts['chart-cross-seed']) {
-          STATE.charts['chart-cross-seed'].destroy?.();
-          delete STATE.charts['chart-cross-seed'];
-          delete STATE.chartConfigs['chart-cross-seed'];
+        if (wallPanel) wallPanel.style.display = 'none';
+        for (const id of ['chart-cross-seed', 'chart-cross-seed-wall']) {
+          if (STATE.charts[id]) {
+            STATE.charts[id].destroy?.();
+            delete STATE.charts[id];
+            delete STATE.chartConfigs[id];
+          }
         }
         return;
       }
       if (panel) panel.style.display = 'block';
+      if (wallPanel) wallPanel.style.display = 'block';
       const c = palette();
-      const labels = rows.map(r => r.commit_short);
-      const readEntry = r => (STATE.series === 'combined' ? r.ncg : r);
-      const ptRadius = rows.length <= 18 ? 2.8 : (rows.length <= 45 ? 1.8 : 0);
-      const latestWithCross = [...source].reverse().find(e => e?.metrics?.cross_seed_llvm?.ratios);
-      if (summary && latestWithCross) {
-        const cr = latestWithCross.metrics.cross_seed_llvm.ratios;
-        summary.textContent = `最新 ${latestWithCross.commit_short}: Fused ${fmtNum(cr.fused_ncg_seed_over_llvm_seed, 3, '×')} / Split ${fmtNum(cr.split_ncg_seed_over_llvm_seed, 3, '×')}`;
+      const labels = crossRows.map(r => r.commit_short);
+      const ptRadius = crossRows.length <= 18 ? 3.2 : (crossRows.length <= 45 ? 1.8 : 0);
+      const latestRow = crossRows[crossRows.length - 1];
+      const latestEntry = readEntry(latestRow);
+      const cr = latestEntry.metrics.cross_seed_llvm.ratios;
+      if (summary) {
+        summary.textContent = `最新 ${latestEntry.commit_short}: Fused ${fmtNum(cr.fused_ncg_seed_over_llvm_seed, 3, '×')} / Split ${fmtNum(cr.split_ncg_seed_over_llvm_seed, 3, '×')}`;
+      }
+      if (wallSummary) {
+        const lL = latestEntry.metrics.cross_seed_llvm.lanes;
+        const mL = latestEntry.metrics.matrix?.lanes;
+        wallSummary.textContent = `Fused GHC/LLVM/NCG: ${fmtNum(mL?.hosted_fused?.wall_s, 1)} / ${fmtNum(lL?.native_fused?.wall_s, 1)} / ${fmtNum(mL?.native_fused?.wall_s, 1)}s`;
       }
       mountChart('chart-cross-seed', {
         type: 'line',
@@ -2542,7 +2565,7 @@
           datasets: [
             {
               label: 'Native fused (NCG-seed / LLVM-seed)',
-              data: rows.map(r => readEntry(r)?.metrics?.cross_seed_llvm?.ratios?.fused_ncg_seed_over_llvm_seed ?? null),
+              data: crossRows.map(r => readEntry(r)?.metrics?.cross_seed_llvm?.ratios?.fused_ncg_seed_over_llvm_seed ?? null),
               borderColor: c.nativeFused,
               backgroundColor: c.nativeFused,
               borderWidth: 1.9,
@@ -2553,7 +2576,7 @@
             },
             {
               label: 'Native split (NCG-seed / LLVM-seed)',
-              data: rows.map(r => readEntry(r)?.metrics?.cross_seed_llvm?.ratios?.split_ncg_seed_over_llvm_seed ?? null),
+              data: crossRows.map(r => readEntry(r)?.metrics?.cross_seed_llvm?.ratios?.split_ncg_seed_over_llvm_seed ?? null),
               borderColor: c.native,
               backgroundColor: c.native,
               borderWidth: 1.9,
@@ -2564,7 +2587,7 @@
             },
             {
               label: '1.0× 基线（持平）',
-              data: rows.map(() => 1),
+              data: crossRows.map(() => 1),
               borderColor: c.baseline,
               backgroundColor: c.baseline,
               borderDash: [4, 4],
@@ -2574,7 +2597,7 @@
             },
           ],
         },
-        options: commonChartOptions(rows, r => {
+        options: commonChartOptions(crossRows, r => {
           const e = readEntry(r);
           const cs = e?.metrics?.cross_seed_llvm;
           if (!cs) return ['同轮 LLVM-seed 对照: 无数据'];
@@ -2588,6 +2611,109 @@
             `Fused RSS:  NCG-seed ${fmtNum(nF?.peak_rss_mib, 0)} vs LLVM-seed ${fmtNum(lF?.peak_rss_mib, 0)} MiB`,
           ];
         }, { y: yAxisConfig('×', { suggestedMax: 1.05 }) }),
+      });
+
+      mountChart('chart-cross-seed-wall', {
+        type: 'line',
+        plugins: [crosshairPlugin],
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Fused · NCG-seed',
+              data: crossRows.map(r => readEntry(r)?.metrics?.matrix?.lanes?.native_fused?.wall_s ?? null),
+              borderColor: c.nativeFused,
+              backgroundColor: c.nativeFused,
+              borderWidth: 2.0,
+              pointRadius: ptRadius,
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+            },
+            {
+              label: 'Fused · LLVM-seed',
+              data: crossRows.map(r => readEntry(r)?.metrics?.cross_seed_llvm?.lanes?.native_fused?.wall_s ?? null),
+              borderColor: c.nativeFused,
+              backgroundColor: c.nativeFused,
+              borderDash: [5, 4],
+              borderWidth: 1.6,
+              pointRadius: Math.max(0, ptRadius - 0.6),
+              pointStyle: 'rectRot',
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+            },
+            {
+              label: 'Fused · GHC-seed',
+              data: crossRows.map(r => readEntry(r)?.metrics?.matrix?.lanes?.hosted_fused?.wall_s ?? null),
+              borderColor: c.emlf,
+              backgroundColor: c.emlf,
+              borderDash: [2, 3],
+              borderWidth: 1.4,
+              pointRadius: Math.max(0, ptRadius - 0.8),
+              pointHoverRadius: 4,
+              tension: 0.2,
+              fill: false,
+            },
+            {
+              label: 'Split · NCG-seed',
+              data: crossRows.map(r => readEntry(r)?.metrics?.matrix?.lanes?.native_split?.wall_s ?? null),
+              borderColor: c.native,
+              backgroundColor: c.native,
+              borderWidth: 2.0,
+              pointRadius: ptRadius,
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+            },
+            {
+              label: 'Split · LLVM-seed',
+              data: crossRows.map(r => readEntry(r)?.metrics?.cross_seed_llvm?.lanes?.native_split?.wall_s ?? null),
+              borderColor: c.native,
+              backgroundColor: c.native,
+              borderDash: [5, 4],
+              borderWidth: 1.6,
+              pointRadius: Math.max(0, ptRadius - 0.6),
+              pointStyle: 'rectRot',
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+            },
+            {
+              label: 'Split · GHC-seed',
+              data: crossRows.map(r => readEntry(r)?.metrics?.matrix?.lanes?.hosted_split?.wall_s ?? null),
+              borderColor: c.hostedSplit,
+              backgroundColor: c.hostedSplit,
+              borderDash: [2, 3],
+              borderWidth: 1.4,
+              pointRadius: Math.max(0, ptRadius - 0.8),
+              pointHoverRadius: 4,
+              tension: 0.2,
+              fill: false,
+            },
+            {
+              label: 'GHC -O2 参考',
+              data: crossRows.map(r => readEntry(r)?.metrics?.wall_time?.ghc_s ?? null),
+              borderColor: c.ghc,
+              backgroundColor: c.ghc,
+              borderDash: [4, 4],
+              borderWidth: 1.3,
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              tension: 0.2,
+              fill: false,
+            },
+          ],
+        },
+        options: commonChartOptions(crossRows, r => {
+          const e = readEntry(r);
+          const cs = e?.metrics?.cross_seed_llvm;
+          if (!cs) return [];
+          return [
+            `NCG/LLVM 比: Fused ${fmtNum(cs.ratios?.fused_ncg_seed_over_llvm_seed, 3, '×')} / Split ${fmtNum(cs.ratios?.split_ncg_seed_over_llvm_seed, 3, '×')}`,
+            `LLVM-seed 准备耗时（不计入）: ${fmtNum(cs.setup_wall_s, 1, ' s')}`,
+          ];
+        }, { y: yAxisConfig('s') }),
       });
     }
 
@@ -3015,7 +3141,12 @@
       'chart-cross-seed': () => ({
         what: '<strong>同一台 CI runner、同一轮内</strong>，固定 <code>output_backend = mlf-ncg</code>（零 Clang 稀释），比较 <code>mlf-ncg</code> 编出的 <code>emlf</code> 与 <code>LLVM + Clang -O2</code> 编出的 <code>emlf</code> 编译同一份 Frozen 108 模块的耗时比。',
         how: ['<strong>低于 <code>1.0×</code> 表示 <code>mlf-ncg</code> 生成的代码跑得比 <code>LLVM + Clang -O2</code> 更快</strong>。', '彻底排除了跨 run runner 噪音与后端输出方式差异，是纯运行时代码质量的终极尺子。'],
-        note: '仅在启用 <code>--compare-llvm-seed</code> 的新 <code>mlf-ncg</code> 记录上出现，旧记录保持显式断档。',
+        note: '自动聚焦到已包含 <code>cross_seed_llvm</code> 数据的提交。',
+      }),
+      'chart-cross-seed-wall': () => ({
+        what: '<strong>同一轮 CI 内</strong>，固定 <code>output_backend = mlf-ncg</code>，直接展示 <strong>GHC-seed / LLVM-seed / NCG-seed</strong> 三种编译器编译同一份 Frozen 108 模块的<strong>绝对耗时（秒）</strong>（含同轮 GHC <code>-O2</code> 参考线）。',
+        how: ['<strong>同色 = 同路径，实线 = NCG-seed，虚线菱形 = LLVM-seed，细点线 = GHC-seed</strong>。', '悬停图例可单独聚焦某一种子；对比同轮竖直高度即可直观看到三种子之间的绝对秒数差。'],
+        note: '跨提交的绝对秒数仍会受 CI runner 速度影响（可结合琥珀色 <code>GHC -O2</code> 参考线判断）；看跨提交趋势请配合左侧图 9 比值。',
       }),
     };
 
@@ -3115,6 +3246,47 @@
         const read = r => (STATE.series === 'combined' ? r.ncg : r)?.metrics?.cross_seed_llvm?.ratios?.fused_ncg_seed_over_llvm_seed;
         return seriesStats(rows, read, '×', 3, true);
       }
+      if (chartId === 'chart-cross-seed-wall') {
+        const readEntry = r => (STATE.series === 'combined' ? r.ncg : r);
+        const crossRows = rows.filter(r => readEntry(r)?.metrics?.cross_seed_llvm?.ratios);
+        if (!crossRows.length) return [];
+        const latest = readEntry(crossRows[crossRows.length - 1]);
+        const cs = latest.metrics.cross_seed_llvm;
+        const mL = latest.metrics.matrix?.lanes || {};
+        const lL = cs.lanes || {};
+        const fN = mL.native_fused?.wall_s;
+        const fL = lL.native_fused?.wall_s;
+        const fG = mL.hosted_fused?.wall_s;
+        const sN = mL.native_split?.wall_s;
+        const sL = lL.native_split?.wall_s;
+        const sG = mL.hosted_split?.wall_s;
+        const ghc = latest.metrics.wall_time?.ghc_s;
+        const fRatio = cs.ratios?.fused_ncg_seed_over_llvm_seed;
+        const fDiff = fN != null && fL != null ? (fN - fL) : null;
+        return [
+          {
+            label: `最新 Fused · NCG-seed (${latest.commit_short})`,
+            value: fmtNum(fN, 1, ' s'),
+            note: `vs LLVM-seed: ${fDiff == null ? '—' : `${fDiff >= 0 ? '+' : ''}${fDiff.toFixed(1)} s`} (${fmtNum(fRatio, 3, '×')})`,
+            color: fDiff != null ? (fDiff <= 0 ? 'var(--good)' : 'var(--bad)') : undefined,
+          },
+          {
+            label: '最新 Fused · LLVM-seed',
+            value: fmtNum(fL, 1, ' s'),
+            note: `有效样本 ${crossRows.length} 个`,
+          },
+          {
+            label: '最新 Fused · GHC-seed',
+            value: fmtNum(fG, 1, ' s'),
+            note: `GHC -O2 参考: ${fmtNum(ghc, 1, ' s')}`,
+          },
+          {
+            label: '最新 Split · NCG / LLVM',
+            value: `${fmtNum(sN, 1)} / ${fmtNum(sL, 1)} s`,
+            note: `GHC-seed: ${fmtNum(sG, 1, ' s')} · ${fmtNum(cs.ratios?.split_ncg_seed_over_llvm_seed, 3, '×')}`,
+          },
+        ];
+      }
       if (STATE.series === 'combined') {
         if (chartId === 'chart-wall') return seriesStats(rows, r => (r.ncg ? lane(r.ncg, 'hosted_fused').ratio_over_ghc_wall : null), '×', 3, true);
         if (chartId === 'chart-ratio') return seriesStats(rows, r => ncgOverLlvmNorm(r, 'hosted_fused'), '×', 3, true);
@@ -3170,7 +3342,9 @@
       STATE.modal.kind = 'chart';
       STATE.modal.id = chartId;
 
-      const availableCharts = STATE.chartConfigs['chart-cross-seed'] ? [...CHART_ORDER, 'chart-cross-seed'] : CHART_ORDER;
+      const availableCharts = STATE.chartConfigs['chart-cross-seed']
+        ? [...CHART_ORDER, 'chart-cross-seed', 'chart-cross-seed-wall']
+        : CHART_ORDER;
       const idx = availableCharts.indexOf(chartId);
       const shortKey = chartId.replace('chart-', '');
       const titleEl = document.getElementById(`chart-title-${shortKey}`);
@@ -3331,7 +3505,9 @@
     function stepModal(delta) {
       if (!STATE.modal.kind) return;
       if (STATE.modal.kind === 'chart') {
-        const available = STATE.chartConfigs['chart-cross-seed'] ? [...CHART_ORDER, 'chart-cross-seed'] : CHART_ORDER;
+        const available = STATE.chartConfigs['chart-cross-seed']
+          ? [...CHART_ORDER, 'chart-cross-seed', 'chart-cross-seed-wall']
+          : CHART_ORDER;
         const idx = available.indexOf(STATE.modal.id);
         const next = available[(idx + delta + available.length) % available.length];
         openChartModal(next);
