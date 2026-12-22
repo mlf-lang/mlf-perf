@@ -204,6 +204,39 @@
       border-color: var(--border-strong);
     }
 
+    .lang-switch {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-2);
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      line-height: 1.2;
+      transition: background 0.14s, color 0.14s;
+    }
+
+    .lang-btn:hover {
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+
+    .lang-btn.active {
+      background: var(--seg-active-bg);
+      color: var(--seg-active-fg);
+    }
+
     /* ── Control Bar ────────────────────────────────────────── */
     .control-bar {
       display: flex;
@@ -923,6 +956,10 @@
           <a id="data-json-link" href="./data/history.json" target="_blank" rel="noopener">history.json ↗</a>
           <a id="data-json-link-secondary" href="./data/history-ncg.json" target="_blank" rel="noopener" style="display:none;">history-ncg.json ↗</a>
         </div>
+        <div class="lang-switch" role="group" aria-label="切换语言 / Switch language">
+          <button class="lang-btn active" type="button" data-lang="zh" aria-label="中文">中</button>
+          <button class="lang-btn" type="button" data-lang="en" aria-label="English">EN</button>
+        </div>
         <button class="icon-btn" id="theme-toggle" type="button" title="切换深色/浅色主题" aria-label="切换深色/浅色主题">
           <svg id="theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
@@ -1149,6 +1186,7 @@
     const STATE = {
       series: 'continuous',
       theme: 'dark',
+      lang: 'zh',
       allEntries: [],
       combinedEntries: [],
       visibleRows: [],
@@ -1159,9 +1197,19 @@
       charts: {},
       chartConfigs: {},
       modal: { kind: null, id: null, chart: null },
+      lastMeta: null,
       loadToken: 0,
       loading: false,
     };
+
+    const isEn = () => STATE.lang === 'en';
+    const tr = (zh, en) => (isEn() ? en : zh);
+    const modeLabelName = mode => ({
+      continuous: tr('连续趋势', 'Continuous'),
+      combined: tr('合并对比', 'Combined'),
+      'mlf-ncg': 'mlf-ncg',
+      llvm: 'LLVM',
+    }[mode] || mode);
 
     const THEMES = {
       dark: {
@@ -1231,52 +1279,66 @@
       ];
     }
 
-    const CHART_HEADERS_SINGLE = {
-      wall: ['1. 冷构建耗时', '秒 · 含 GHC 参考线'],
-      ratio: ['2. MLF / GHC 耗时比', '低于 1× 表示快于 GHC'],
-      pairs: ['3. 同轮耗时比', '按编译器或构建路径配对'],
-      cpu: ['4. CPU 时间', '秒 · 用户态与内核态之和'],
-      rss: ['5. 峰值内存 Peak RSS', 'MiB（wait4 ru_maxrss，越低越好）'],
-      size: ['6. 产物 / 二进制体积', 'MiB（report.json + 产物目录实测）'],
-      rts: ['7. GHC RTS 确定性分配量', 'GiB（Hosted fused 与 GHC -O2）'],
-      bdwgc: ['8. Native split GC 分配下界与耗时', '左轴：≥GiB (collection 边界) · 右轴：秒 (s)'],
-    };
+    const getChartHeadersSingle = () => ({
+      wall: [tr('1. 冷构建耗时', '1. Cold build wall time'), tr('秒 · 含 GHC 参考线', 'seconds · with GHC baseline')],
+      ratio: [tr('2. MLF / GHC 耗时比', '2. MLF / GHC wall ratio'), tr('低于 1× 表示快于 GHC', 'below 1× is faster than GHC')],
+      pairs: [tr('3. 同轮耗时比', '3. Same-run pair ratios'), tr('按编译器或构建路径配对', 'paired by compiler or build route')],
+      cpu: [tr('4. CPU 时间', '4. CPU time'), tr('秒 · 用户态与内核态之和', 'seconds · user + sys')],
+      rss: [tr('5. 峰值内存 Peak RSS', '5. Peak RSS'), tr('MiB（wait4 ru_maxrss，越低越好）', 'MiB (wait4 ru_maxrss, lower is better)')],
+      size: [tr('6. 产物 / 二进制体积', '6. Artifact / binary size'), tr('MiB（report.json + 产物目录实测）', 'MiB (report.json + artifact dir)')],
+      rts: [tr('7. GHC RTS 确定性分配量', '7. GHC RTS deterministic alloc'), tr('GiB（Hosted fused 与 GHC -O2）', 'GiB (Hosted fused & GHC -O2)')],
+      bdwgc: [tr('8. Native split GC 分配下界与耗时', '8. Native split GC alloc & time'), tr('左轴：≥GiB (collection 边界) · 右轴：秒 (s)', 'left: ≥GiB (collection bound) · right: s')],
+    });
 
-    const CHART_HEADERS_COMBINED = {
-      wall: ['1. MLF / GHC 归一化耗时比对比', '实线 mlf-ncg · 虚线 LLVM · 低于 1× 快于 GHC'],
-      ratio: ['2. mlf-ncg / LLVM 归一化加速比', '(NCG/GHC) ÷ (LLVM/GHC) · 低于 1× 表示 NCG 更快'],
-      pairs: ['3. 冷构建原始耗时对比（跨 run）', '秒 · 实线 mlf-ncg · 虚线 LLVM · 含各自 GHC'],
-      cpu: ['4. CPU 时间对比（跨 run）', '秒 · 实线 mlf-ncg · 虚线 LLVM'],
-      rss: ['5. 峰值内存 Peak RSS 对比', 'MiB · 实线 mlf-ncg · 虚线 LLVM'],
-      size: ['6. 产物 / 二进制体积对比', 'MiB · 实线 mlf-ncg · 虚线 LLVM（含 GHC 参考）'],
-      rts: ['7. GHC RTS 确定性分配量对比', 'GiB · 实线 mlf-ncg · 虚线 LLVM'],
-      bdwgc: ['8. Native split GC 分配下界对比', '左轴 ≥GiB · 右轴 秒 · 实线 mlf-ncg · 虚线 LLVM'],
-    };
+    const getChartHeadersCombined = () => ({
+      wall: [tr('1. MLF / GHC 归一化耗时比对比', '1. Normalized MLF / GHC wall ratio'), tr('实线 mlf-ncg · 虚线 LLVM · 低于 1× 快于 GHC', 'solid mlf-ncg · dashed LLVM · <1× beats GHC')],
+      ratio: [tr('2. mlf-ncg / LLVM 归一化加速比', '2. Normalized mlf-ncg / LLVM ratio'), tr('(NCG/GHC) ÷ (LLVM/GHC) · 低于 1× 表示 NCG 更快', '(NCG/GHC) ÷ (LLVM/GHC) · <1× means NCG faster')],
+      pairs: [tr('3. 冷构建原始耗时对比（跨 run）', '3. Raw cold build wall time (cross-run)'), tr('秒 · 实线 mlf-ncg · 虚线 LLVM · 含各自 GHC', 's · solid mlf-ncg · dashed LLVM · each GHC ref')],
+      cpu: [tr('4. CPU 时间对比（跨 run）', '4. CPU time comparison (cross-run)'), tr('秒 · 实线 mlf-ncg · 虚线 LLVM', 's · solid mlf-ncg · dashed LLVM')],
+      rss: [tr('5. 峰值内存 Peak RSS 对比', '5. Peak RSS comparison'), tr('MiB · 实线 mlf-ncg · 虚线 LLVM', 'MiB · solid mlf-ncg · dashed LLVM')],
+      size: [tr('6. 产物 / 二进制体积对比', '6. Artifact / binary size comparison'), tr('MiB · 实线 mlf-ncg · 虚线 LLVM（含 GHC 参考）', 'MiB · solid mlf-ncg · dashed LLVM (with GHC ref)')],
+      rts: [tr('7. GHC RTS 确定性分配量对比', '7. GHC RTS deterministic alloc comparison'), tr('GiB · 实线 mlf-ncg · 虚线 LLVM', 'GiB · solid mlf-ncg · dashed LLVM')],
+      bdwgc: [tr('8. Native split GC 分配下界对比', '8. Native split GC alloc bound comparison'), tr('左轴 ≥GiB · 右轴 秒 · 实线 mlf-ncg · 虚线 LLVM', 'left ≥GiB · right s · solid mlf-ncg · dashed LLVM')],
+    });
 
-    const CHART_HEADERS_CONTINUOUS = {
-      wall: ['1. 冷构建耗时（连续趋势）', '秒 · 虚线 LLVM · 实线 mlf-ncg · 同一路径一条线'],
-      ratio: ['2. MLF / GHC 耗时比（连续趋势）', '低于 1× 表示快于 GHC · 虚线 LLVM · 实线 mlf-ncg'],
-      pairs: ['3. 同轮耗时比（连续趋势）', '按编译器或构建路径配对 · 虚线 LLVM · 实线 mlf-ncg'],
-      cpu: ['4. CPU 时间（连续趋势）', '秒 · 用户态与内核态之和 · 虚线 LLVM · 实线 mlf-ncg'],
-      rss: ['5. 峰值内存 Peak RSS（连续趋势）', 'MiB（wait4 ru_maxrss，越低越好）'],
-      size: ['6. 产物 / 二进制体积（连续趋势）', 'MiB · Hosted 统一用 program.o · 虚线 LLVM · 实线 mlf-ncg'],
-      rts: ['7. GHC RTS 确定性分配量（连续趋势）', 'GiB（Hosted fused 与 GHC -O2）'],
-      bdwgc: ['8. Native split GC 分配下界与耗时（连续趋势）', '左轴：≥GiB · 右轴：秒 (s)'],
-    };
+    const getChartHeadersContinuous = () => ({
+      wall: [tr('1. 冷构建耗时（连续趋势）', '1. Cold build wall time (continuous)'), tr('秒 · 虚线 LLVM · 实线 mlf-ncg · 同一路径一条线', 's · dashed LLVM · solid mlf-ncg · one line per route')],
+      ratio: [tr('2. MLF / GHC 耗时比（连续趋势）', '2. MLF / GHC wall ratio (continuous)'), tr('低于 1× 表示快于 GHC · 虚线 LLVM · 实线 mlf-ncg', '<1× beats GHC · dashed LLVM · solid mlf-ncg')],
+      pairs: [tr('3. 同轮耗时比（连续趋势）', '3. Same-run pair ratios (continuous)'), tr('按编译器或构建路径配对 · 虚线 LLVM · 实线 mlf-ncg', 'paired by compiler or route · dashed LLVM · solid mlf-ncg')],
+      cpu: [tr('4. CPU 时间（连续趋势）', '4. CPU time (continuous)'), tr('秒 · 用户态与内核态之和 · 虚线 LLVM · 实线 mlf-ncg', 's · user + sys · dashed LLVM · solid mlf-ncg')],
+      rss: [tr('5. 峰值内存 Peak RSS（连续趋势）', '5. Peak RSS (continuous)'), tr('MiB（wait4 ru_maxrss，越低越好）', 'MiB (wait4 ru_maxrss, lower is better)')],
+      size: [tr('6. 产物 / 二进制体积（连续趋势）', '6. Artifact / binary size (continuous)'), tr('MiB · Hosted 统一用 program.o · 虚线 LLVM · 实线 mlf-ncg', 'MiB · Hosted uses program.o · dashed LLVM · solid mlf-ncg')],
+      rts: [tr('7. GHC RTS 确定性分配量（连续趋势）', '7. GHC RTS deterministic alloc (continuous)'), tr('GiB（Hosted fused 与 GHC -O2）', 'GiB (Hosted fused & GHC -O2)')],
+      bdwgc: [tr('8. Native split GC 分配下界与耗时（连续趋势）', '8. Native split GC alloc & time (continuous)'), tr('左轴：≥GiB · 右轴：秒 (s)', 'left: ≥GiB · right: s')],
+    });
+
+    const getCrossSeedHeaders = () => ({
+      'cross-seed': [
+        tr('9. 同轮 seed 速度比（NCG / LLVM）', '9. Same-round seed ratio (NCG / LLVM)'),
+        tr('固定 output=mlf-ncg · 低于 1× 表示 NCG-seed 更快', 'output=mlf-ncg · <1× NCG faster'),
+      ],
+      'cross-seed-wall': [
+        tr('10. 同轮不同 seed 绝对耗时', '10. Same-round multi-seed wall time'),
+        tr('秒 · GHC / LLVM / NCG 三种子（固定 output=mlf-ncg）', 's · GHC / LLVM / NCG (output=mlf-ncg)'),
+      ],
+    });
 
     const SERIES_META = {
       llvm: {
         dataUrl: './data/history.json',
         linkText: 'history.json ↗',
         dataLabel: 'docs/data/history.json',
-        emptyHtml: '当前还没有基准运行记录。请等待每小时定时任务或手动触发 <code>Frozen Build Performance Benchmark</code> workflow。',
+        emptyHtml: () => tr(
+          '当前还没有基准运行记录。请等待每小时定时任务或手动触发 <code>Frozen Build Performance Benchmark</code> workflow。',
+          'No benchmark runs recorded yet. Wait for the hourly schedule or manually trigger the <code>Frozen Build Performance Benchmark</code> workflow.'
+        ),
         hostedArtifactLabel: 'Hosted fused program.ll (MiB)',
         hostedArtifactRead: e => e.metrics.artifact_size.program_ll_mib,
         nativeArtifactLabel: 'Native split LLVM IR (MiB)',
         nativeArtifactRead: e => e.metrics.native?.llvm_mib ?? null,
         wallBreakdown(e) {
           const w = e.metrics.wall_time;
-          return `Hosted fused 生成 IR / 编译 / 链接 (s) ${[w.emlf_frontend_s, w.emlf_llvm_obj_s, w.emlf_link_s].map(v => fmtNum(v)).join(' / ')}`;
+          return `${tr('Hosted fused 生成 IR / 编译 / 链接 (s)', 'Hosted fused IR / compile / link (s)')} ${[w.emlf_frontend_s, w.emlf_llvm_obj_s, w.emlf_link_s].map(v => fmtNum(v)).join(' / ')}`;
         },
         sizeExtraLines(e) {
           const a = e.metrics.artifact_size;
@@ -1292,14 +1354,17 @@
         dataUrl: './data/history-ncg.json',
         linkText: 'history-ncg.json ↗',
         dataLabel: 'docs/data/history-ncg.json',
-        emptyHtml: '当前还没有 <code>mlf-ncg</code> 基准记录。请手动触发 <code>Frozen Build Performance Benchmark</code>（<code>backend=mlf-ncg</code>）或等待 <code>mlf-main-push-ncg</code> 派发。',
+        emptyHtml: () => tr(
+          '当前还没有 <code>mlf-ncg</code> 基准记录。请手动触发 <code>Frozen Build Performance Benchmark</code>（<code>backend=mlf-ncg</code>）或等待 <code>mlf-main-push-ncg</code> 派发。',
+          'No <code>mlf-ncg</code> benchmark runs recorded yet. Trigger <code>Frozen Build Performance Benchmark</code> (<code>backend=mlf-ncg</code>) or wait for <code>mlf-main-push-ncg</code> dispatch.'
+        ),
         hostedArtifactLabel: 'Hosted fused program.o (MiB)',
         hostedArtifactRead: e => e.metrics.artifact_size.program_o_mib,
         nativeArtifactLabel: 'Native split objects (MiB)',
         nativeArtifactRead: e => e.metrics.native?.objects_mib ?? null,
         wallBreakdown(e) {
           const w = e.metrics.wall_time;
-          return `Hosted fused 直接编译 / 链接 (s) ${[w.emlf_ncg_obj_s, w.emlf_link_s].map(v => fmtNum(v)).join(' / ')}`;
+          return `${tr('Hosted fused 直接编译 / 链接 (s)', 'Hosted fused direct compile / link (s)')} ${[w.emlf_ncg_obj_s, w.emlf_link_s].map(v => fmtNum(v)).join(' / ')}`;
         },
         sizeExtraLines(e) {
           const a = e.metrics.artifact_size;
@@ -1315,7 +1380,10 @@
         dataUrl: './data/history-ncg.json',
         linkText: 'history-ncg.json ↗',
         dataLabel: 'docs/data/history.json + docs/data/history-ncg.json',
-        emptyHtml: '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法拼接连续趋势。',
+        emptyHtml: () => tr(
+          '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法拼接连续趋势。',
+          'No <code>mlf-ncg</code> benchmark runs yet; cannot stitch the continuous trend.'
+        ),
         hostedArtifactLabel: 'Hosted fused program.o (MiB)',
         hostedArtifactRead: e => e.metrics.artifact_size.program_o_mib,
         nativeArtifactLabel: 'Native split IR / objects (MiB)',
@@ -1479,7 +1547,7 @@
       return ((Number(curr) - Number(prev)) / Number(prev)) * 100;
     }
 
-    function renderDeltaBadge(deltaPct, emptyLabel = '首次记录') {
+    function renderDeltaBadge(deltaPct, emptyLabel = tr('首次记录', 'First run')) {
       if (deltaPct === null) {
         return `<span class="delta-pill delta-neutral">${emptyLabel}</span>`;
       }
@@ -1535,7 +1603,9 @@
     }
 
     function statusText(status) {
-      return { missing: '未测', failed: '失败', timeout: '超时', unsupported: '不支持' }[status] || '未测';
+      return isEn()
+        ? ({ missing: 'N/A', failed: 'Failed', timeout: 'Timeout', unsupported: 'Unsupported' }[status] || 'N/A')
+        : ({ missing: '未测', failed: '失败', timeout: '超时', unsupported: '不支持' }[status] || '未测');
     }
 
     function microBarHtml(ratio, color) {
@@ -1554,18 +1624,18 @@
       return `
         <tr>
           <th>Commit</th>
-          <th>提交信息</th>
-          <th ${s('index')}>时间 (UTC)${sortArrow('index')}</th>
-          <th>触发</th>
+          <th>${tr('提交信息', 'Message')}</th>
+          <th ${s('index')}>${tr('时间 (UTC)', 'Date (UTC)')}${sortArrow('index')}</th>
+          <th>${tr('触发', 'Trigger')}</th>
           <th ${s('ghc')}>GHC -O2${sortArrow('ghc')}</th>
           <th ${s('hosted_fused')}>Hosted fused${sortArrow('hosted_fused')}</th>
           <th ${s('hosted_split')}>Hosted split${sortArrow('hosted_split')}</th>
           <th ${s('native_fused')}>Native fused${sortArrow('native_fused')}</th>
           <th ${s('native_split')}>Native split${sortArrow('native_split')}</th>
           <th>Peak RSS (B / C / GHC)</th>
-          <th>二进制 (B / C / GHC)</th>
-          <th>分配 (RTS / Native GC≥)</th>
-          <th>日志</th>
+          <th>${tr('二进制 (B / C / GHC)', 'Binary (B / C / GHC)')}</th>
+          <th>${tr('分配 (RTS / Native GC≥)', 'Alloc (RTS / Native GC≥)')}</th>
+          <th>${tr('日志', 'Logs')}</th>
         </tr>`;
     }
 
@@ -1574,16 +1644,16 @@
       return `
         <tr>
           <th>Commit</th>
-          <th>提交信息</th>
-          <th ${s('index')}>时间 (UTC)${sortArrow('index')}</th>
+          <th>${tr('提交信息', 'Message')}</th>
+          <th ${s('index')}>${tr('时间 (UTC)', 'Date (UTC)')}${sortArrow('index')}</th>
           <th ${s('ghc')}>GHC (LLVM / NCG)${sortArrow('ghc')}</th>
-          <th ${s('hosted_fused')}>Hosted fused (归一比)${sortArrow('hosted_fused')}</th>
-          <th ${s('hosted_split')}>Hosted split (归一比)${sortArrow('hosted_split')}</th>
-          <th ${s('native_fused')}>Native fused (归一比)${sortArrow('native_fused')}</th>
-          <th ${s('native_split')}>Native split (归一比)${sortArrow('native_split')}</th>
+          <th ${s('hosted_fused')}>${tr('Hosted fused (归一比)', 'Hosted fused (norm)')}${sortArrow('hosted_fused')}</th>
+          <th ${s('hosted_split')}>${tr('Hosted split (归一比)', 'Hosted split (norm)')}${sortArrow('hosted_split')}</th>
+          <th ${s('native_fused')}>${tr('Native fused (归一比)', 'Native fused (norm)')}${sortArrow('native_fused')}</th>
+          <th ${s('native_split')}>${tr('Native split (归一比)', 'Native split (norm)')}${sortArrow('native_split')}</th>
           <th>Peak RSS B/C (NCG / LLVM)</th>
-          <th>二进制 B/C (NCG / LLVM)</th>
-          <th>日志</th>
+          <th>${tr('二进制 B/C (NCG / LLVM)', 'Binary B/C (NCG / LLVM)')}</th>
+          <th>${tr('日志', 'Logs')}</th>
         </tr>`;
     }
 
@@ -1618,16 +1688,16 @@
           color,
           value: empty ? statusText(row.status) : fmtNum(row.wall_s, 2, ' s'),
           delta: pctChange(row.wall_s, prev && lane(prev, key).wall_s),
-          emptyLabel: empty ? '暂无数据' : '无上次对照',
+          emptyLabel: empty ? tr('暂无数据', 'No data') : tr('无上次对照', 'No prev'),
           sub: key === 'ghc'
-            ? `${backendPrefix}同轮参考 · -j1`
-            : `${backendPrefix}相对 GHC ${fmtNum(row.ratio_over_ghc_wall, 3, '×')}`,
+            ? `${backendPrefix}${tr('同轮参考 · -j1', 'Same-run baseline · -j1')}`
+            : `${backendPrefix}${tr('相对 GHC', 'vs GHC')} ${fmtNum(row.ratio_over_ghc_wall, 3, '×')}`,
           spark: sparklineSvg(tail.map(e => lane(e, key).wall_s ?? null), color),
         };
       });
 
       document.getElementById('kpi-grid').innerHTML = cards.map((c, idx) => `
-        <div class="kpi-card clickable" role="button" tabindex="0" data-open-kpi="${seriesDefs()[idx][0]}" aria-label="查看 ${c.label} 详图与解释">
+        <div class="kpi-card clickable" role="button" tabindex="0" data-open-kpi="${seriesDefs()[idx][0]}" aria-label="${tr(`查看 ${c.label} 详图与解释`, `View ${c.label} detail chart and notes`)}">
           <div class="kpi-top">
             <div class="kpi-label"><span class="dot" style="background:${c.color}"></span>${c.label}</div>
             <span class="kpi-expand" aria-hidden="true">↗</span>
@@ -1831,7 +1901,7 @@
       plot('chart-wall', series, (e, key) => lane(e, key).wall_s, 's', e => {
         const lines = [
           meta.wallBreakdown(e),
-          `Native 准备耗时（不计入） ${fmtNum(e.metrics.native?.setup_wall_s, 2, ' s')}`,
+          `${tr('Native 准备耗时（不计入）', 'Native setup wall (excluded)')} ${fmtNum(e.metrics.native?.setup_wall_s, 2, ' s')}`,
         ];
         for (const [key, label] of series) {
           const row = lane(e, key);
@@ -1848,9 +1918,9 @@
       ], (e, key) => e.metrics.matrix?.ratios[key], '×');
       plot('chart-cpu', series, (e, key) => lane(e, key).cpu_s, 's');
       plot('chart-rss', series, (e, key) => lane(e, key).peak_rss_mib, ' MiB', e => [
-        `Hosted fused 前端峰值 ${fmtNum(e.metrics.peak_rss.emlf_frontend_mib, 1, ' MiB')}`,
+        `${tr('Hosted fused 前端峰值', 'Hosted fused frontend peak')} ${fmtNum(e.metrics.peak_rss.emlf_frontend_mib, 1, ' MiB')}`,
         ...series.map(([key, label]) =>
-          `${label} 进程树采样峰值 ${fmtNum(lane(e, key).sampled_process_tree_peak_rss_mib, 1, ' MiB')}`),
+          `${label} ${tr('进程树采样峰值', 'sampled tree peak')} ${fmtNum(lane(e, key).sampled_process_tree_peak_rss_mib, 1, ' MiB')}`),
       ]);
 
       // 6. Artifact / Binary Size
@@ -1988,11 +2058,11 @@
           entries,
           (e) => {
             const gc = e.metrics.native?.gc;
-            if (!gc) return ['  Native GC: 无数据'];
+            if (!gc) return [tr('  Native GC: 无数据', '  Native GC: no data')];
             return [
               `  collections: ${gc.collection_count ?? '—'} (streams=${gc.stream_count ?? '—'})`,
               `  peak heap:   ${fmtNum(gc.peak_heap_mib, 1, ' MiB')}`,
-              '  注: collection 边界统计值为分配下界',
+              tr('  注: collection 边界统计值为分配下界', '  Note: sampled at collection boundaries (lower bound)'),
             ];
           },
           {
@@ -2045,7 +2115,10 @@
     function renderTable(entries) {
       const series = seriesDefs();
       const ordered = filterAndSortRows(entries, false);
-      document.getElementById('table-count').textContent = `显示 ${ordered.length} / ${entries.length} 条`;
+      document.getElementById('table-count').textContent = tr(
+        `显示 ${ordered.length} / ${entries.length} 条`,
+        `Showing ${ordered.length} / ${entries.length}`
+      );
       const thead = document.getElementById('runs-thead');
       if (thead) {
         thead.innerHTML = tableHeadSingle();
@@ -2099,25 +2172,37 @@
       if (filterGroup) filterGroup.style.display = isCombined ? 'inline-flex' : 'none';
       const secondaryLink = document.getElementById('data-json-link-secondary');
       if (secondaryLink) secondaryLink.style.display = (isCombined || isContinuous) ? 'inline' : 'none';
-      setChartHeaders(
-        isCombined
-          ? CHART_HEADERS_COMBINED
-          : (isContinuous ? CHART_HEADERS_CONTINUOUS : CHART_HEADERS_SINGLE)
-      );
+      setChartHeaders({
+        ...(isCombined
+          ? getChartHeadersCombined()
+          : (isContinuous ? getChartHeadersContinuous() : getChartHeadersSingle())),
+        ...getCrossSeedHeaders(),
+      });
       const tableTitle = document.getElementById('table-title');
       const tableSubtitle = document.getElementById('table-subtitle');
       const thead = document.getElementById('runs-thead');
       if (tableTitle) {
         tableTitle.textContent = isCombined
-          ? '对比记录（按提交对齐）'
-          : (isContinuous ? '连续趋势记录（切换后采用 mlf-ncg）' : '最近运行记录');
+          ? tr('对比记录（按提交对齐）', 'Comparison runs (aligned by commit)')
+          : (isContinuous
+            ? tr('连续趋势记录（切换后采用 mlf-ncg）', 'Continuous runs (mlf-ncg after cutover)')
+            : tr('最近运行记录', 'Recent benchmark runs'));
       }
       if (tableSubtitle) {
         tableSubtitle.textContent = isCombined
-          ? '两组数据来自独立 CI run；归一化比 = (NCG/GHC) ÷ (LLVM/GHC)，低于 1× 表示 mlf-ncg 更快。'
+          ? tr(
+            '两组数据来自独立 CI run；归一化比 = (NCG/GHC) ÷ (LLVM/GHC)，低于 1× 表示 mlf-ncg 更快。',
+            'Each series comes from its own CI run; normalized ratio = (NCG/GHC) ÷ (LLVM/GHC), <1× means mlf-ncg is faster.'
+          )
           : (isContinuous
-            ? '同一提交优先使用 mlf-ncg，切换前沿用历史 LLVM；B 为 Hosted fused，C 为 Native split。'
-            : 'B 为 Hosted fused，C 为 Native split。下方为相对 GHC 耗时比。');
+            ? tr(
+              '同一提交优先使用 mlf-ncg，切换前沿用历史 LLVM；B 为 Hosted fused，C 为 Native split。',
+              'Prefers mlf-ncg on shared commits and keeps historical LLVM before cutover; B = Hosted fused, C = Native split.'
+            )
+            : tr(
+              'B 为 Hosted fused，C 为 Native split。下方为相对 GHC 耗时比。',
+              'B = Hosted fused, C = Native split. Sub-values show ratio vs GHC.'
+            ));
       }
       if (thead) {
         thead.innerHTML = isCombined ? tableHeadCombined() : tableHeadSingle();
@@ -2192,9 +2277,9 @@
       if (!latest) {
         document.getElementById('kpi-grid').innerHTML = `
           <div class="kpi-card">
-            <div class="kpi-label">共同提交</div>
-            <div class="kpi-main"><div class="kpi-value">0</div><span class="delta-pill delta-neutral">暂无重叠</span></div>
-            <div class="kpi-sub">等待两组数据覆盖同一 commit</div>
+            <div class="kpi-label">${tr('共同提交', 'Common commits')}</div>
+            <div class="kpi-main"><div class="kpi-value">0</div><span class="delta-pill delta-neutral">${tr('暂无重叠', 'No overlap')}</span></div>
+            <div class="kpi-sub">${tr('等待两组数据覆盖同一 commit', 'Waiting for both series to cover the same commit')}</div>
           </div>`;
         return;
       }
@@ -2208,8 +2293,8 @@
           label: `${label} · NCG / LLVM`,
           color,
           value: norm == null ? '—' : fmtNum(norm, 3, '×'),
-          badge: renderDeltaBadge(pct, '暂无对照'),
-          sub: `${latest.commit_short} · 归一 ${fmtNum(nRow.ratio_over_ghc_wall, 3, '×')} / ${fmtNum(lRow.ratio_over_ghc_wall, 3, '×')}<br>原始 ${fmtNum(nRow.wall_s, 1)} / ${fmtNum(lRow.wall_s, 1)} s`,
+          badge: renderDeltaBadge(pct, tr('暂无对照', 'No pair')),
+          sub: `${latest.commit_short} · ${tr('归一', 'Norm')} ${fmtNum(nRow.ratio_over_ghc_wall, 3, '×')} / ${fmtNum(lRow.ratio_over_ghc_wall, 3, '×')}<br>${tr('原始', 'Raw')} ${fmtNum(nRow.wall_s, 1)} / ${fmtNum(lRow.wall_s, 1)} s`,
           spark: sparklineSvg(tail.map(r => ncgOverLlvmNorm(r, key)), color),
         };
       });
@@ -2218,20 +2303,20 @@
       const ghcPct = ghcRatio == null ? null : (ghcRatio - 1) * 100;
       const ghcSign = ghcPct != null && ghcPct > 0 ? '+' : '';
       const ghcBadge = ghcPct == null
-        ? '<span class="delta-pill delta-neutral">暂无对照</span>'
+        ? `<span class="delta-pill delta-neutral">${tr('暂无对照', 'No pair')}</span>`
         : `<span class="delta-pill delta-warn">${ghcSign}${ghcPct.toFixed(2)}%</span>`;
       cards.push({
-        label: '当轮 GHC 差异 (NCG / LLVM)',
+        label: tr('当轮 GHC 差异 (NCG / LLVM)', 'Same-commit GHC diff (NCG / LLVM)'),
         color: c.ghc,
         value: ghcRatio == null ? '—' : fmtNum(ghcRatio, 3, '×'),
         badge: ghcBadge,
-        sub: `${latest.commit_short} · ${fmtNum(latest.ncg.metrics.wall_time.ghc_s, 1)} / ${fmtNum(latest.llvm.metrics.wall_time.ghc_s, 1)} s<br>跨 CI run 噪音参考`,
+        sub: `${latest.commit_short} · ${fmtNum(latest.ncg.metrics.wall_time.ghc_s, 1)} / ${fmtNum(latest.llvm.metrics.wall_time.ghc_s, 1)} s<br>${tr('跨 CI run 噪音参考', 'Cross-run CI noise ref')}`,
         spark: sparklineSvg(tail.map(r => ghcRunRatio(r)), c.ghc),
       });
 
       const combinedKpiKeys = ['hosted_fused', 'hosted_split', 'native_fused', 'native_split', 'ghc'];
       document.getElementById('kpi-grid').innerHTML = cards.map((card, idx) => `
-        <div class="kpi-card clickable" role="button" tabindex="0" data-open-kpi="${combinedKpiKeys[idx]}" aria-label="查看 ${card.label} 详图与解释">
+        <div class="kpi-card clickable" role="button" tabindex="0" data-open-kpi="${combinedKpiKeys[idx]}" aria-label="${tr(`查看 ${card.label} 详图与解释`, `View ${card.label} detail chart and notes`)}">
           <div class="kpi-top">
             <div class="kpi-label"><span class="dot" style="background:${card.color}"></span>${card.label}</div>
             <span class="kpi-expand" aria-hidden="true">↗</span>
@@ -2296,12 +2381,12 @@
         options: commonChartOptions(rows, r => {
           const lg = r.llvm?.metrics?.wall_time?.ghc_s;
           const ng = r.ncg?.metrics?.wall_time?.ghc_s;
-          const lines = [`GHC 参考 (跨 run): LLVM ${fmtNum(lg, 1, 's')} / NCG ${fmtNum(ng, 1, 's')}`];
+          const lines = [`${tr('GHC 参考 (跨 run)', 'GHC ref (cross-run)')}: LLVM ${fmtNum(lg, 1, 's')} / NCG ${fmtNum(ng, 1, 's')}`];
           if (r.llvm && r.ncg) lines.push(`GHC NCG/LLVM: ${fmtNum(ghcRunRatio(r), 3, '×')}`);
           for (const [key, label] of series.slice(1)) {
             const n = r.ncg ? lane(r.ncg, key) : null;
             const l = r.llvm ? lane(r.llvm, key) : null;
-            lines.push(`  ${label}: 原始 NCG ${fmtNum(n?.wall_s, 1, 's')} / LLVM ${fmtNum(l?.wall_s, 1, 's')}`);
+            lines.push(`  ${label}: ${tr('原始', 'raw')} NCG ${fmtNum(n?.wall_s, 1, 's')} / LLVM ${fmtNum(l?.wall_s, 1, 's')}`);
           }
           return lines;
         }, { y: yAxisConfig('×') }),
@@ -2309,7 +2394,7 @@
 
       // 2. Normalized NCG / LLVM ratio per lane
       const ratioDatasets = series.slice(1).map(([key, label, color]) => ({
-        label: `${label} (NCG/LLVM 归一)`,
+        label: `${label} (${tr('NCG/LLVM 归一', 'NCG/LLVM norm')})`,
         data: rows.map(r => ncgOverLlvmNorm(r, key)),
         borderColor: color,
         backgroundColor: color,
@@ -2321,7 +2406,7 @@
         fill: false,
       }));
       ratioDatasets.push({
-        label: '1.0× 基线（持平）',
+        label: tr('1.0× 基线（持平）', '1.0× baseline (parity)'),
         data: rows.map(() => 1),
         borderColor: c.baseline,
         backgroundColor: c.baseline,
@@ -2336,12 +2421,12 @@
         plugins: [crosshairPlugin],
         data: { labels, datasets: ratioDatasets },
         options: commonChartOptions(rows, r => {
-          const lines = [`GHC 跨 run 差异: ${fmtNum(ghcRunRatio(r), 3, '×')}`];
+          const lines = [`${tr('GHC 跨 run 差异', 'GHC cross-run diff')}: ${fmtNum(ghcRunRatio(r), 3, '×')}`];
           for (const [key, label] of series.slice(1)) {
             const rawL = r.llvm ? lane(r.llvm, key).wall_s : null;
             const rawN = r.ncg ? lane(r.ncg, key).wall_s : null;
             const rawRatio = rawL != null && rawN != null && rawL > 0 ? rawN / rawL : null;
-            lines.push(`  ${label} 原始比: ${fmtNum(rawRatio, 3, '×')} (${fmtNum(rawN, 1)}/${fmtNum(rawL, 1)}s)`);
+            lines.push(`  ${label} ${tr('原始比', 'raw ratio')}: ${fmtNum(rawRatio, 3, '×')} (${fmtNum(rawN, 1)}/${fmtNum(rawL, 1)}s)`);
           }
           return lines;
         }, { y: yAxisConfig('×', { suggestedMax: 1.05 }) }),
@@ -2352,7 +2437,7 @@
         type: 'line',
         plugins: [crosshairPlugin],
         data: { labels, datasets: pairedDatasets(series, (e, key) => lane(e, key).wall_s) },
-        options: commonChartOptions(rows, () => ['注：两组数据来自独立 CI run，跨后端请优先看图 1/2 归一化曲线'], { y: yAxisConfig('s') }),
+        options: commonChartOptions(rows, () => [tr('注：两组数据来自独立 CI run，跨后端请优先看图 1/2 归一化曲线', 'Note: independent CI runs; use normalized charts 1/2 for backend comparisons')], { y: yAxisConfig('s') }),
       });
 
       // 4. CPU time (cross-run)
@@ -2360,7 +2445,7 @@
         type: 'line',
         plugins: [crosshairPlugin],
         data: { labels, datasets: pairedDatasets(series, (e, key) => lane(e, key).cpu_s) },
-        options: commonChartOptions(rows, () => ['注：CPU 时间同样受不同 CI runner 频率影响'], { y: yAxisConfig('s') }),
+        options: commonChartOptions(rows, () => [tr('注：CPU 时间同样受不同 CI runner 频率影响', 'Note: CPU time also varies across CI runner frequencies')], { y: yAxisConfig('s') }),
       });
 
       // 5. Peak RSS
@@ -2385,7 +2470,7 @@
               ['hosted_fused', 'Hosted fused Binary', c.emlf],
             ], (e, key) => (key === 'native_split' ? e.metrics.native?.binary_mib : e.metrics.artifact_size.emlf_binary_mib)),
             {
-              label: 'ghc -O2 Binary (参考)',
+              label: tr('ghc -O2 Binary (参考)', 'ghc -O2 Binary (ref)'),
               data: rows.map(r => r.ncg?.metrics?.artifact_size?.ghc_binary_mib ?? r.llvm?.metrics?.artifact_size?.ghc_binary_mib ?? null),
               borderColor: c.ghc,
               backgroundColor: c.ghc,
@@ -2397,8 +2482,8 @@
           ],
         },
         options: commonChartOptions(rows, r => [
-          `Hosted 产物: NCG program.o ${fmtNum(r.ncg?.metrics?.artifact_size?.program_o_mib, 2, ' MiB')} | LLVM program.ll ${fmtNum(r.llvm?.metrics?.artifact_size?.program_ll_mib, 2, ' MiB')}`,
-          `Native 产物: NCG objects ${fmtNum(r.ncg?.metrics?.native?.objects_mib, 2, ' MiB')} | LLVM IR ${fmtNum(r.llvm?.metrics?.native?.llvm_mib, 2, ' MiB')}`,
+          `${tr('Hosted 产物', 'Hosted artifact')}: NCG program.o ${fmtNum(r.ncg?.metrics?.artifact_size?.program_o_mib, 2, ' MiB')} | LLVM program.ll ${fmtNum(r.llvm?.metrics?.artifact_size?.program_ll_mib, 2, ' MiB')}`,
+          `${tr('Native 产物', 'Native artifact')}: NCG objects ${fmtNum(r.ncg?.metrics?.native?.objects_mib, 2, ' MiB')} | LLVM IR ${fmtNum(r.llvm?.metrics?.native?.llvm_mib, 2, ' MiB')}`,
         ], { y: yAxisConfig(' MiB') }),
       });
 
@@ -2411,7 +2496,7 @@
           datasets: [
             ...pairedDatasets([['hosted_fused', 'Hosted fused RTS Alloc', c.emlf]], e => e.metrics.rts_allocated.emlf_gib),
             {
-              label: 'ghc -O2 RTS Alloc (参考)',
+              label: tr('ghc -O2 RTS Alloc (参考)', 'ghc -O2 RTS Alloc (ref)'),
               data: rows.map(r => r.ncg?.metrics?.rts_allocated?.ghc_gib ?? r.llvm?.metrics?.rts_allocated?.ghc_gib ?? null),
               borderColor: c.ghc,
               backgroundColor: c.ghc,
@@ -2440,7 +2525,7 @@
         },
         options: commonChartOptions(rows, r => [
           `Peak heap: NCG ${fmtNum(r.ncg?.metrics?.native?.gc?.peak_heap_mib, 1, ' MiB')} | LLVM ${fmtNum(r.llvm?.metrics?.native?.gc?.peak_heap_mib, 1, ' MiB')}`,
-          '注: collection 边界统计值为分配下界',
+          tr('注: collection 边界统计值为分配下界', 'Note: sampled at collection boundaries (lower bound)'),
         ], {
           y: {
             position: 'left',
@@ -2461,7 +2546,10 @@
     function renderCombinedTable(rows) {
       const series = seriesDefs();
       const ordered = filterAndSortRows(rows, true);
-      document.getElementById('table-count').textContent = `显示 ${ordered.length} / ${rows.length} 条`;
+      document.getElementById('table-count').textContent = tr(
+        `显示 ${ordered.length} / ${rows.length} 条`,
+        `Showing ${ordered.length} / ${rows.length}`
+      );
       const thead = document.getElementById('runs-thead');
       if (thead) {
         thead.innerHTML = tableHeadCombined();
@@ -2479,11 +2567,11 @@
           const lRow = r.llvm ? lane(r.llvm, key) : null;
           const nRow = r.ncg ? lane(r.ncg, key) : null;
           if (norm == null) {
-            if (r.llvm && !r.ncg) return `<td class="metric-cell" title="仅 LLVM">${fmtNum(lRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">仅 LLVM</span></td>`;
-            if (r.ncg && !r.llvm) return `<td class="metric-cell" title="仅 NCG">${fmtNum(nRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">仅 NCG</span></td>`;
+            if (r.llvm && !r.ncg) return `<td class="metric-cell" title="${tr('仅 LLVM', 'LLVM only')}">${fmtNum(lRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">${tr('仅 LLVM', 'LLVM only')}</span></td>`;
+            if (r.ncg && !r.llvm) return `<td class="metric-cell" title="${tr('仅 NCG', 'NCG only')}">${fmtNum(nRow?.ratio_over_ghc_wall, 3, '×')} <span class="sub-val">${tr('仅 NCG', 'NCG only')}</span></td>`;
             return '<td>—</td>';
           }
-          const tip = `原始 NCG ${fmtNum(nRow?.wall_s, 1, 's')} / LLVM ${fmtNum(lRow?.wall_s, 1, 's')}`;
+          const tip = `${tr('原始', 'Raw')} NCG ${fmtNum(nRow?.wall_s, 1, 's')} / LLVM ${fmtNum(lRow?.wall_s, 1, 's')}`;
           return `<td class="metric-cell" title="${escapeHtml(tip)}"><strong>${fmtNum(norm, 3, '×')}</strong><span class="sub-val">${fmtNum(nRow?.ratio_over_ghc_wall, 3, '×')} / ${fmtNum(lRow?.ratio_over_ghc_wall, 3, '×')}</span>${microBarHtml(norm, color)}</td>`;
         }).join('');
         const nRssB = r.ncg?.metrics?.peak_rss?.emlf_mib;
@@ -2550,7 +2638,7 @@
       const latestEntry = readEntry(latestRow);
       const cr = latestEntry.metrics.cross_seed_llvm.ratios;
       if (summary) {
-        summary.textContent = `最新 ${latestEntry.commit_short}: Fused ${fmtNum(cr.fused_ncg_seed_over_llvm_seed, 3, '×')} / Split ${fmtNum(cr.split_ncg_seed_over_llvm_seed, 3, '×')}`;
+        summary.textContent = `${tr('最新', 'Latest')} ${latestEntry.commit_short}: Fused ${fmtNum(cr.fused_ncg_seed_over_llvm_seed, 3, '×')} / Split ${fmtNum(cr.split_ncg_seed_over_llvm_seed, 3, '×')}`;
       }
       if (wallSummary) {
         const lL = latestEntry.metrics.cross_seed_llvm.lanes;
@@ -2586,7 +2674,7 @@
               fill: false,
             },
             {
-              label: '1.0× 基线（持平）',
+              label: tr('1.0× 基线（持平）', '1.0× baseline (parity)'),
               data: crossRows.map(() => 1),
               borderColor: c.baseline,
               backgroundColor: c.baseline,
@@ -2600,14 +2688,14 @@
         options: commonChartOptions(crossRows, r => {
           const e = readEntry(r);
           const cs = e?.metrics?.cross_seed_llvm;
-          if (!cs) return ['同轮 LLVM-seed 对照: 无数据'];
+          if (!cs) return [tr('同轮 LLVM-seed 对照: 无数据', 'Same-round LLVM-seed: no data')];
           const nF = e.metrics.matrix?.lanes?.native_fused;
           const nS = e.metrics.matrix?.lanes?.native_split;
           const lF = cs.lanes?.native_fused;
           const lS = cs.lanes?.native_split;
           return [
-            `Fused 原始: NCG-seed ${fmtNum(nF?.wall_s, 1, 's')} vs LLVM-seed ${fmtNum(lF?.wall_s, 1, 's')}`,
-            `Split 原始: NCG-seed ${fmtNum(nS?.wall_s, 1, 's')} vs LLVM-seed ${fmtNum(lS?.wall_s, 1, 's')}`,
+            `Fused ${tr('原始', 'raw')}: NCG-seed ${fmtNum(nF?.wall_s, 1, 's')} vs LLVM-seed ${fmtNum(lF?.wall_s, 1, 's')}`,
+            `Split ${tr('原始', 'raw')}: NCG-seed ${fmtNum(nS?.wall_s, 1, 's')} vs LLVM-seed ${fmtNum(lS?.wall_s, 1, 's')}`,
             `Fused RSS:  NCG-seed ${fmtNum(nF?.peak_rss_mib, 0)} vs LLVM-seed ${fmtNum(lF?.peak_rss_mib, 0)} MiB`,
           ];
         }, { y: yAxisConfig('×', { suggestedMax: 1.05 }) }),
@@ -2692,7 +2780,7 @@
               fill: false,
             },
             {
-              label: 'GHC -O2 参考',
+              label: tr('GHC -O2 参考', 'GHC -O2 ref'),
               data: crossRows.map(r => readEntry(r)?.metrics?.wall_time?.ghc_s ?? null),
               borderColor: c.ghc,
               backgroundColor: c.ghc,
@@ -2710,8 +2798,8 @@
           const cs = e?.metrics?.cross_seed_llvm;
           if (!cs) return [];
           return [
-            `NCG/LLVM 比: Fused ${fmtNum(cs.ratios?.fused_ncg_seed_over_llvm_seed, 3, '×')} / Split ${fmtNum(cs.ratios?.split_ncg_seed_over_llvm_seed, 3, '×')}`,
-            `LLVM-seed 准备耗时（不计入）: ${fmtNum(cs.setup_wall_s, 1, ' s')}`,
+            `${tr('NCG/LLVM 比', 'NCG/LLVM ratio')}: Fused ${fmtNum(cs.ratios?.fused_ncg_seed_over_llvm_seed, 3, '×')} / Split ${fmtNum(cs.ratios?.split_ncg_seed_over_llvm_seed, 3, '×')}`,
+            `${tr('LLVM-seed 准备耗时（不计入）', 'LLVM-seed setup wall (excluded)')}: ${fmtNum(cs.setup_wall_s, 1, ' s')}`,
           ];
         }, { y: yAxisConfig('s') }),
       });
@@ -2726,11 +2814,13 @@
         const filtered = STATE.overlapOnly ? all.filter(r => r.llvm && r.ncg) : all;
         const slice = STATE.range === 'all' ? filtered : filtered.slice(-Number(STATE.range));
         STATE.visibleRows = slice;
-        const modeLabel = STATE.overlapOnly ? '仅共同提交' : '全部并集';
+        const modeLabel = STATE.overlapOnly ? tr('仅共同提交', 'Common commits') : tr('全部并集', 'All (union)');
         const latestCommon = all.filter(r => r.llvm && r.ncg).slice(-1)[0];
-        document.getElementById('range-summary').textContent =
-          `共同提交 ${commonCount} 次 · 并集 ${all.length} 次 · ${modeLabel}展示 ${slice.length} 次` +
-          (latestCommon ? `（最新共同 ${latestCommon.commit_short}）` : '');
+        document.getElementById('range-summary').textContent = isEn()
+          ? `${commonCount} common · ${all.length} union · showing ${slice.length} (${modeLabel})` +
+            (latestCommon ? ` · latest common ${latestCommon.commit_short}` : '')
+          : `共同提交 ${commonCount} 次 · 并集 ${all.length} 次 · ${modeLabel}展示 ${slice.length} 次` +
+            (latestCommon ? `（最新共同 ${latestCommon.commit_short}）` : '');
         renderCombinedKPIs(all);
         renderCombinedCharts(slice);
         renderCrossSeedPanel(slice);
@@ -2745,9 +2835,11 @@
         const llvmCount = all.filter(e => e._backend === 'llvm').length;
         const ncgCount = all.filter(e => e._backend === 'mlf-ncg').length;
         const firstNcg = all.find(e => e._backend === 'mlf-ncg');
-        document.getElementById('range-summary').textContent =
-          `共 ${all.length} 次记录（历史 LLVM ${llvmCount} 次 + mlf-ncg ${ncgCount} 次）· 当前展示 ${slice.length} 次` +
-          (firstNcg ? `（切换点 ${firstNcg.commit_short}）` : '');
+        document.getElementById('range-summary').textContent = isEn()
+          ? `${all.length} runs (LLVM ${llvmCount} + mlf-ncg ${ncgCount}) · showing ${slice.length}` +
+            (firstNcg ? ` (cutover ${firstNcg.commit_short})` : '')
+          : `共 ${all.length} 次记录（历史 LLVM ${llvmCount} 次 + mlf-ncg ${ncgCount} 次）· 当前展示 ${slice.length} 次` +
+            (firstNcg ? `（切换点 ${firstNcg.commit_short}）` : '');
         renderKPIs(all);
         renderCharts(slice);
         renderCrossSeedPanel(slice);
@@ -2760,8 +2852,9 @@
       STATE.visibleRows = slice;
       const defs = seriesDefs();
       const completeCount = all.filter(e => defs.every(([key]) => lane(e, key).wall_s != null)).length;
-      document.getElementById('range-summary').textContent =
-        `共 ${all.length} 次记录（四条 MLF 路径齐全 ${completeCount} 次）· 当前展示 ${slice.length} 次（最新 ${all[all.length - 1].commit_short}）`;
+      document.getElementById('range-summary').textContent = isEn()
+        ? `${all.length} runs (${completeCount} with all 4 MLF lanes) · showing ${slice.length} (latest ${all[all.length - 1].commit_short})`
+        : `共 ${all.length} 次记录（四条 MLF 路径齐全 ${completeCount} 次）· 当前展示 ${slice.length} 次（最新 ${all[all.length - 1].commit_short}）`;
       renderKPIs(all);
       renderCharts(slice);
       renderCrossSeedPanel(slice);
@@ -2800,6 +2893,152 @@
       }
     } catch (_err) {}
     syncThemeIcons();
+
+    function syncLangButtons() {
+      document.querySelectorAll?.('.lang-btn')?.forEach?.(btn => {
+        btn.classList?.toggle?.('active', btn.dataset?.lang === STATE.lang);
+      });
+    }
+
+    function applyStaticLang() {
+      const en = isEn();
+      if (document.documentElement) document.documentElement.lang = en ? 'en' : 'zh-CN';
+      syncLangButtons();
+      const seriesLabels = {
+        continuous: tr('连续趋势', 'Continuous'),
+        combined: tr('合并对比', 'Combined'),
+        'mlf-ncg': 'mlf-ncg (Direct Native)',
+        llvm: tr('LLVM (历史基线)', 'LLVM (Legacy)'),
+      };
+      document.querySelectorAll?.('.series-btn')?.forEach?.(b => {
+        const lbl = seriesLabels[b.dataset?.series];
+        if (lbl) b.textContent = lbl;
+      });
+      const overlapLabels = {
+        common: tr('仅共同提交', 'Common only'),
+        union: tr('全部并集', 'All (union)'),
+      };
+      document.querySelectorAll?.('.overlap-btn')?.forEach?.(b => {
+        const lbl = overlapLabels[b.dataset?.overlap];
+        if (lbl) b.textContent = lbl;
+      });
+      const rangeLabels = {
+        '20': tr('最近 20', 'Last 20'),
+        '50': tr('最近 50', 'Last 50'),
+        '100': tr('最近 100', 'Last 100'),
+        all: tr('全部', 'All'),
+      };
+      document.querySelectorAll?.('.range-select-btn')?.forEach?.(b => {
+        const lbl = rangeLabels[b.dataset?.range];
+        if (lbl) b.textContent = lbl;
+      });
+      const hint = document.querySelector?.('.chart-hint');
+      if (hint) hint.textContent = tr('悬停图例高亮单线 · 点击图例显示/隐藏', 'Hover legend to spotlight · click to toggle');
+      const eyebrows = document.querySelectorAll?.('.section-eyebrow span:first-child');
+      const eyebrowTexts = [
+        tr('01 / 比率与配对', '01 / Ratios & Pairs'),
+        tr('02 / 资源与产物', '02 / Resources & Artifacts'),
+        tr('03 / 运行记录', '03 / Run History'),
+      ];
+      eyebrows?.forEach?.((el, idx) => {
+        if (eyebrowTexts[idx]) el.textContent = eyebrowTexts[idx];
+      });
+      document.querySelectorAll?.('.chart-expand-btn')?.forEach?.(btn => {
+        btn.textContent = tr('↗ 详图', '↗ Detail');
+      });
+      const searchEl = document.getElementById('table-search');
+      if (searchEl) {
+        searchEl.placeholder = tr('筛选 commit / 提交信息…', 'Filter commit / message…');
+        searchEl.setAttribute?.('aria-label', tr('筛选运行记录', 'Filter benchmark runs'));
+      }
+      const themeBtn = document.getElementById('theme-toggle');
+      if (themeBtn) {
+        const label = tr('切换深色/浅色主题', 'Toggle dark/light theme');
+        themeBtn.title = label;
+        themeBtn.setAttribute?.('aria-label', label);
+      }
+      const prevBtn = document.getElementById('modal-prev');
+      if (prevBtn) { prevBtn.title = tr('上一张 (←)', 'Previous (←)'); prevBtn.setAttribute?.('aria-label', tr('上一张', 'Previous')); }
+      const nextBtn = document.getElementById('modal-next');
+      if (nextBtn) { nextBtn.title = tr('下一张 (→)', 'Next (→)'); nextBtn.setAttribute?.('aria-label', tr('下一张', 'Next')); }
+      const closeBtn = document.getElementById('modal-close');
+      if (closeBtn) { closeBtn.title = tr('关闭 (Esc)', 'Close (Esc)'); closeBtn.setAttribute?.('aria-label', tr('关闭弹窗', 'Close modal')); }
+    }
+
+    function renderMetaUpdated() {
+      const el = document.getElementById('meta-updated');
+      const m = STATE.lastMeta;
+      if (!el || !m) return;
+      if (m.kind === 'loading') {
+        el.textContent = tr('正在加载基准数据…', 'Loading benchmark data…');
+      } else if (m.kind === 'error') {
+        el.textContent = tr('加载失败', 'Load failed');
+      } else if (m.kind === 'no-ncg') {
+        el.textContent = tr('尚无 mlf-ncg 基准记录', 'No mlf-ncg benchmark data yet');
+      } else if (m.kind === 'insufficient') {
+        el.textContent = m.mode === 'continuous'
+          ? tr('数据不足，暂无法拼接连续趋势', 'Insufficient data for continuous trend')
+          : tr('数据不足，暂无法合并对比', 'Insufficient data for combined comparison');
+      } else if (m.kind === 'combined') {
+        el.textContent = (m.latestDate
+          ? tr(`最近更新：${fmtDateShort(m.latestDate)} UTC`, `Updated: ${fmtDateShort(m.latestDate)} UTC`)
+          : tr('已加载两组数据', 'Loaded both series')) +
+          (isEn()
+            ? ` · LLVM ${m.llvmCount} / NCG ${m.ncgCount} / ${m.commonCount} common`
+            : ` · LLVM ${m.llvmCount} 条 / NCG ${m.ncgCount} 条 / 共同 ${m.commonCount} 条`);
+      } else if (m.kind === 'continuous') {
+        el.textContent = (m.latestDate
+          ? tr(`最近更新：${fmtDateShort(m.latestDate)} UTC`, `Updated: ${fmtDateShort(m.latestDate)} UTC`)
+          : tr('已加载两组数据', 'Loaded both series')) +
+          (isEn()
+            ? ` · Continuous ${m.total} (LLVM ${m.llvmCount} / mlf-ncg ${m.ncgCount})`
+            : ` · 连续序列 ${m.total} 条（LLVM ${m.llvmCount} / mlf-ncg ${m.ncgCount}）`);
+      } else if (m.kind === 'single') {
+        const updatedText = m.updatedAt
+          ? tr(`最近更新：${fmtDateShort(m.updatedAt)} UTC`, `Updated: ${fmtDateShort(m.updatedAt)} UTC`)
+          : tr('尚无基准记录', 'No benchmark runs yet');
+        const frozenText = m.frozenShort
+          ? tr(` · Frozen 源码: ${m.frozenShort}`, ` · Frozen src: ${m.frozenShort}`)
+          : '';
+        const skipText = m.skippedCount
+          ? tr(` · 已跳过不兼容历史提交 ${m.skippedCount} 个`, ` · skipped ${m.skippedCount} incompatible commits`)
+          : '';
+        el.textContent = updatedText + frozenText + skipText;
+      }
+    }
+
+    function applyLang(lang) {
+      STATE.lang = lang === 'en' ? 'en' : 'zh';
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem('mlf-perf-lang', STATE.lang);
+      } catch (_err) {}
+      applyStaticLang();
+      setModeChrome(STATE.series);
+      renderMetaUpdated();
+      if (!STATE.loading && (STATE.allEntries.length || STATE.combinedEntries.length)) {
+        const reopen = STATE.modal.kind ? { kind: STATE.modal.kind, id: STATE.modal.id } : null;
+        applyRange();
+        if (reopen?.kind === 'chart') openChartModal(reopen.id);
+        else if (reopen?.kind === 'kpi') openKpiModal(reopen.id);
+      }
+    }
+
+    try {
+      const urlLang = typeof location !== 'undefined' && location.search && typeof URLSearchParams !== 'undefined'
+        ? new URLSearchParams(location.search).get('lang')
+        : null;
+      if (urlLang === 'en' || urlLang === 'zh') {
+        STATE.lang = urlLang;
+      } else if (typeof localStorage !== 'undefined') {
+        const savedLang = localStorage.getItem('mlf-perf-lang');
+        if (savedLang === 'en' || savedLang === 'zh') STATE.lang = savedLang;
+      }
+    } catch (_err) {}
+    applyStaticLang();
+
+    document.querySelectorAll?.('.lang-btn')?.forEach?.(btn => {
+      btn.addEventListener?.('click', () => applyLang(btn.dataset?.lang));
+    });
 
     document.getElementById('theme-toggle')?.addEventListener?.('click', () => {
       applyTheme(STATE.theme === 'dark' ? 'light' : 'dark');
@@ -2849,7 +3088,8 @@
       if (rangeSummary) rangeSummary.textContent = '';
       const tableCount = document.getElementById('table-count');
       if (tableCount) tableCount.textContent = '';
-      metaUpdated.textContent = '加载失败';
+      STATE.lastMeta = { kind: 'error' };
+      renderMetaUpdated();
       empty.style.display = 'block';
       empty.textContent = message;
     }
@@ -2880,11 +3120,18 @@
         }
         if (ncgRes.status === 404) {
           STATE.loading = false;
-          metaUpdated.textContent = '尚无 mlf-ncg 基准记录';
+          STATE.lastMeta = { kind: 'no-ncg' };
+          renderMetaUpdated();
           empty.style.display = 'block';
           empty.innerHTML = mode === 'continuous'
-            ? '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法拼接连续趋势。请先查看 <code>LLVM (历史基线)</code>。'
-            : '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法生成合并对比。请先查看 <code>LLVM (历史基线)</code>。';
+            ? tr(
+              '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法拼接连续趋势。请先查看 <code>LLVM (历史基线)</code>。',
+              'No <code>mlf-ncg</code> benchmark runs yet; cannot stitch the continuous trend. Try <code>LLVM (Legacy)</code> first.'
+            )
+            : tr(
+              '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法生成合并对比。请先查看 <code>LLVM (历史基线)</code>。',
+              'No <code>mlf-ncg</code> benchmark runs yet; cannot build the combined comparison. Try <code>LLVM (Legacy)</code> first.'
+            );
           return null;
         }
         if (!ncgRes.ok) {
@@ -2901,17 +3148,24 @@
         const ncgEntries = Array.isArray(ncgData.entries) ? ncgData.entries : [];
         if (!llvmEntries.length || !ncgEntries.length) {
           STATE.loading = false;
-          metaUpdated.textContent = mode === 'continuous' ? '数据不足，暂无法拼接连续趋势' : '数据不足，暂无法合并对比';
+          STATE.lastMeta = { kind: 'insufficient', mode };
+          renderMetaUpdated();
           empty.style.display = 'block';
           empty.innerHTML = mode === 'continuous'
-            ? '连续趋势需要 <code>LLVM</code> 和 <code>mlf-ncg</code> 两组数据均至少有 1 条记录。'
-            : '合并对比需要 <code>LLVM</code> 和 <code>mlf-ncg</code> 两组数据均至少有 1 条记录。';
+            ? tr(
+              '连续趋势需要 <code>LLVM</code> 和 <code>mlf-ncg</code> 两组数据均至少有 1 条记录。',
+              'Continuous trend requires at least 1 entry in both <code>LLVM</code> and <code>mlf-ncg</code>.'
+            )
+            : tr(
+              '合并对比需要 <code>LLVM</code> 和 <code>mlf-ncg</code> 两组数据均至少有 1 条记录。',
+              'Combined comparison requires at least 1 entry in both <code>LLVM</code> and <code>mlf-ncg</code>.'
+            );
           return null;
         }
         return { llvmData, ncgData, llvmEntries, ncgEntries };
       } catch (err) {
         if (token !== STATE.loadToken) return null;
-        clearDashboardError(empty, document.getElementById('dashboard'), metaUpdated, `加载 ${activeLabel} 失败：${err.message}`);
+        clearDashboardError(empty, document.getElementById('dashboard'), metaUpdated, tr(`加载 ${activeLabel} 失败：${err.message}`, `Failed to load ${activeLabel}: ${err.message}`));
         return null;
       }
     }
@@ -2927,9 +3181,14 @@
       const merged = mergeEntries(llvmEntries, ncgEntries);
       const commonCount = merged.filter(r => r.llvm && r.ncg).length;
       const latestDate = [llvmData.updated_at, ncgData.updated_at].filter(Boolean).sort().slice(-1)[0];
-      metaUpdated.textContent =
-        (latestDate ? `最近更新：${fmtDateShort(latestDate)} UTC` : '已加载两组数据') +
-        ` · LLVM ${llvmEntries.length} 条 / NCG ${ncgEntries.length} 条 / 共同 ${commonCount} 条`;
+      STATE.lastMeta = {
+        kind: 'combined',
+        latestDate,
+        llvmCount: llvmEntries.length,
+        ncgCount: ncgEntries.length,
+        commonCount,
+      };
+      renderMetaUpdated();
 
       empty.style.display = 'none';
       STATE.loading = false;
@@ -2957,9 +3216,14 @@
       const llvmCount = stitched.filter(e => e._backend === 'llvm').length;
       const ncgCount = stitched.filter(e => e._backend === 'mlf-ncg').length;
       const latestDate = [llvmData.updated_at, ncgData.updated_at].filter(Boolean).sort().slice(-1)[0];
-      metaUpdated.textContent =
-        (latestDate ? `最近更新：${fmtDateShort(latestDate)} UTC` : '已加载两组数据') +
-        ` · 连续序列 ${stitched.length} 条（LLVM ${llvmCount} / mlf-ncg ${ncgCount}）`;
+      STATE.lastMeta = {
+        kind: 'continuous',
+        latestDate,
+        total: stitched.length,
+        llvmCount,
+        ncgCount,
+      };
+      renderMetaUpdated();
 
       empty.style.display = 'none';
       STATE.loading = false;
@@ -2989,7 +3253,8 @@
       const metaUpdated = document.getElementById('meta-updated');
       destroyCharts();
       dashboard.style.display = 'none';
-      metaUpdated.textContent = '正在加载基准数据…';
+      STATE.lastMeta = { kind: 'loading' };
+      renderMetaUpdated();
 
       if (key === 'combined') {
         return loadCombined(token);
@@ -3011,9 +3276,10 @@
         if (token !== STATE.loadToken) return;
         if (res.status === 404 && key === 'mlf-ncg') {
           STATE.loading = false;
-          metaUpdated.textContent = '尚无 mlf-ncg 基准记录';
+          STATE.lastMeta = { kind: 'no-ncg' };
+          renderMetaUpdated();
           empty.style.display = 'block';
-          empty.innerHTML = meta.emptyHtml;
+          empty.innerHTML = meta.emptyHtml();
           return;
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -3024,17 +3290,20 @@
         }
         const entries = Array.isArray(data.entries) ? data.entries : [];
 
-        const updatedText = data.updated_at ? `最近更新：${fmtDateShort(data.updated_at)} UTC` : '尚无基准记录';
-        const latestFrozen = entries.length && entries[entries.length - 1].frozen_commit
-          ? ` · Frozen 源码: ${entries[entries.length - 1].frozen_commit.slice(0, 7)}`
-          : '';
-        const skipInfo = data.skipped_count ? ` · 已跳过不兼容历史提交 ${data.skipped_count} 个` : '';
-        metaUpdated.textContent = updatedText + latestFrozen + skipInfo;
+        STATE.lastMeta = {
+          kind: 'single',
+          updatedAt: data.updated_at || null,
+          frozenShort: entries.length && entries[entries.length - 1].frozen_commit
+            ? entries[entries.length - 1].frozen_commit.slice(0, 7)
+            : null,
+          skippedCount: data.skipped_count || 0,
+        };
+        renderMetaUpdated();
 
         if (entries.length === 0) {
           STATE.loading = false;
           empty.style.display = 'block';
-          empty.innerHTML = meta.emptyHtml;
+          empty.innerHTML = meta.emptyHtml();
           return;
         }
 
@@ -3045,108 +3314,280 @@
         applyRange();
       } catch (err) {
         if (token !== STATE.loadToken) return;
-        clearDashboardError(empty, dashboard, metaUpdated, `加载 ${meta.dataLabel} 失败：${err.message}`);
+        clearDashboardError(empty, dashboard, metaUpdated, tr(`加载 ${meta.dataLabel} 失败：${err.message}`, `Failed to load ${meta.dataLabel}: ${err.message}`));
       }
     }
 
     const CHART_ORDER = ['chart-wall', 'chart-ratio', 'chart-pairs', 'chart-cpu', 'chart-rss', 'chart-size', 'chart-rts', 'chart-bdwgc'];
     const KPI_ORDER = ['ghc', 'hosted_fused', 'hosted_split', 'native_fused', 'native_split'];
 
-    const LANE_INFO = {
+    const getLaneInfo = () => ({
       ghc: {
         name: 'GHC -O2',
-        what: 'GHC 9.14.1 以 <code>-O2 -j1 -fforce-recomp</code> 单核冷编译同一份 108 模块源码（含最终链接）的参考耗时。',
-        how: '它不是优化对象，而是每轮用来消除云端 runner 波动的<strong>基准尺子</strong>。它的绝对波动通常反映 CI 机器本身快慢，而非代码变化。',
-        caveat: '不同 CI run 间 GHC 耗时可相差 <code>0.72×–1.51×</code>，跨后端比较时请优先看相对 GHC 的归一化比值。',
+        what: tr(
+          'GHC 9.14.1 以 <code>-O2 -j1 -fforce-recomp</code> 单核冷编译同一份 108 模块源码（含最终链接）的参考耗时。',
+          'Reference wall time for GHC 9.14.1 single-core cold-compiling the same 108-module source (including final link) with <code>-O2 -j1 -fforce-recomp</code>.'
+        ),
+        how: tr(
+          '它不是优化对象，而是每轮用来消除云端 runner 波动的<strong>基准尺子</strong>。它的绝对波动通常反映 CI 机器本身快慢，而非代码变化。',
+          'Not an optimization target — it is the per-run <strong>reference ruler</strong> used to cancel cloud runner jitter. Its swings usually reflect runner speed rather than code changes.'
+        ),
+        caveat: tr(
+          '不同 CI run 间 GHC 耗时可相差 <code>0.72×–1.51×</code>，跨后端比较时请优先看相对 GHC 的归一化比值。',
+          'Across CI runs, GHC wall time can vary by <code>0.72×–1.51×</code>; prefer GHC-normalized ratios when comparing backends.'
+        ),
       },
       hosted_fused: {
         name: 'Hosted fused (B)',
-        what: '由 <strong>GHC -O2 编译出的 <code>emlf</code></strong>，通过直连融合计划（<code>crate-plan-v1</code>）一次性冷构建并链接 108 模块目标程序的总耗时。',
-        how: '反映<strong>编译器本身（融合路径）</strong>在成熟 GHC 运行时下的构建效率；低于 GHC <code>1.0×</code> 即说明比 GHC 编得快。',
-        caveat: 'LLVM 后端包含 <code>source-to-llvm + llvm-to-object + link</code>；<code>mlf-ncg</code> 直接生成目标文件，绕过了 Clang/LLVM。',
+        what: tr(
+          '由 <strong>GHC -O2 编译出的 <code>emlf</code></strong>，通过直连融合计划（<code>crate-plan-v1</code>）一次性冷构建并链接 108 模块目标程序的总耗时。',
+          'Total wall time for <strong>GHC -O2–built <code>emlf</code></strong> cold-building and linking all 108 modules via the fused direct plan (<code>crate-plan-v1</code>).'
+        ),
+        how: tr(
+          '反映<strong>编译器本身（融合路径）</strong>在成熟 GHC 运行时下的构建效率；低于 GHC <code>1.0×</code> 即说明比 GHC 编得快。',
+          'Measures the <strong>compiler itself (fused route)</strong> running on the mature GHC runtime; below <code>1.0×</code> means faster than GHC.'
+        ),
+        caveat: tr(
+          'LLVM 后端包含 <code>source-to-llvm + llvm-to-object + link</code>；<code>mlf-ncg</code> 直接生成目标文件，绕过了 Clang/LLVM。',
+          'The LLVM backend includes <code>source-to-llvm + llvm-to-object + link</code>; <code>mlf-ncg</code> emits object files directly, bypassing Clang/LLVM.'
+        ),
       },
       hosted_split: {
         name: 'Hosted split',
-        what: '由 GHC -O2 编译出的工具链走<strong>生产级多 crate 分包路径</strong>（<code>production-split-hosted-v1</code>）含原生链接的总耗时。',
-        how: '比 <code>fused</code> 更贴近真实日常 <code>mlfpkg</code> 构建体验（含分包调度、接口读写与逐 crate 链接）。',
-        caveat: '早期非矩阵历史提交未测此项，图上保留显式 <code>null</code> 断档，不会插值伪造。',
+        what: tr(
+          '由 GHC -O2 编译出的工具链走<strong>生产级多 crate 分包路径</strong>（<code>production-split-hosted-v1</code>）含原生链接的总耗时。',
+          'Total wall time for the GHC -O2–built toolchain using the <strong>production multi-crate split route</strong> (<code>production-split-hosted-v1</code>) with native linking.'
+        ),
+        how: tr(
+          '比 <code>fused</code> 更贴近真实日常 <code>mlfpkg</code> 构建体验（含分包调度、接口读写与逐 crate 链接）。',
+          'Closer than <code>fused</code> to everyday <code>mlfpkg</code> builds (including crate scheduling, interface I/O, and per-crate linking).'
+        ),
+        caveat: tr(
+          '早期非矩阵历史提交未测此项，图上保留显式 <code>null</code> 断档，不会插值伪造。',
+          'Pre-matrix historical commits did not measure this lane and keep explicit <code>null</code> gaps without interpolation.'
+        ),
       },
       native_fused: {
         name: 'Native fused',
-        what: '由 <strong>MLF 自己编译出的原生 <code>emlf</code></strong> 走融合计划（<code>crate-plan-native-v1</code>）冷构建并链接目标程序的总耗时。',
-        how: '与同轮 <code>Hosted fused</code> 的比值直接反映 <strong>MLF 生成代码的质量 vs GHC -O2</strong>（越接近 <code>1.0×</code> 越强）。',
-        caveat: '原生工具链的准备/自举耗时不计入此处计时；早期非矩阵提交未测此项，保留断档。',
+        what: tr(
+          '由 <strong>MLF 自己编译出的原生 <code>emlf</code></strong> 走融合计划（<code>crate-plan-native-v1</code>）冷构建并链接目标程序的总耗时。',
+          'Total wall time for <strong>self-hosted native <code>emlf</code></strong> cold-building and linking via the fused plan (<code>crate-plan-native-v1</code>).'
+        ),
+        how: tr(
+          '与同轮 <code>Hosted fused</code> 的比值直接反映 <strong>MLF 生成代码的质量 vs GHC -O2</strong>（越接近 <code>1.0×</code> 越强）。',
+          'Its ratio over same-run <code>Hosted fused</code> tracks <strong>MLF generated code quality vs GHC -O2</strong> (closer to or below <code>1.0×</code> is better).'
+        ),
+        caveat: tr(
+          '原生工具链的准备/自举耗时不计入此处计时；早期非矩阵提交未测此项，保留断档。',
+          'Native toolchain setup/bootstrap time is excluded; pre-matrix commits keep explicit gaps.'
+        ),
       },
       native_split: {
         name: 'Native split (C)',
-        what: '由 MLF 自己编译出的原生工具链走<strong>生产级多 crate 分包路径</strong>（<code>production-split-native-v1</code>）的总耗时。',
-        how: '最贴近<strong>完全脱离 GHC 的端到端真实编译体验</strong>；也是唯一同时衡量“原生代码质量 + 分包调度 + 原生链接”的指标。',
-        caveat: '对应图 8 的 Native GC 统计数据仅来自这条路径（记录自研 GC 的 collection 边界分配下界）。',
+        what: tr(
+          '由 MLF 自己编译出的原生工具链走<strong>生产级多 crate 分包路径</strong>（<code>production-split-native-v1</code>）的总耗时。',
+          'Total wall time for the self-hosted native toolchain running the <strong>production multi-crate split route</strong> (<code>production-split-native-v1</code>).'
+        ),
+        how: tr(
+          '最贴近<strong>完全脱离 GHC 的端到端真实编译体验</strong>；也是唯一同时衡量“原生代码质量 + 分包调度 + 原生链接”的指标。',
+          'Closest to the <strong>GHC-free end-to-end compile experience</strong>, combining native code quality, crate scheduling, and native linking.'
+        ),
+        caveat: tr(
+          '对应图 8 的 Native GC 统计数据仅来自这条路径（记录自研 GC 的 collection 边界分配下界）。',
+          'Native GC telemetry in Chart 8 comes solely from this lane (lower-bound allocation sampled at collection boundaries).'
+        ),
       },
-    };
+    });
 
     const CHART_EXPLAIN = {
       'chart-wall': mode => mode === 'combined' ? {
-        what: '四条 MLF 路径在各自 CI run 中<strong>相对当轮 GHC -O2 的归一化耗时比</strong>（<code>MLF / GHC</code>）。实线为 <code>mlf-ncg</code>，虚线为历史 <code>LLVM</code>。',
-        how: ['同色 = 同一构建路径，<strong>实线 vs 虚线 = 后端差异</strong>；低于 <code>1.0×</code> 表示快于 GHC。', '因为已各自除以当轮 GHC，这张图是跨 CI run 最接近公平对照的指标。', '悬停任意图例项可高亮单条曲线并压暗其余。'],
-        note: '若某路径实线长期显著低于虚线，说明 <code>mlf-ncg</code> 带来的加速是真实稳定的，而非 runner 碰巧变快。',
+        what: tr(
+          '四条 MLF 路径在各自 CI run 中<strong>相对当轮 GHC -O2 的归一化耗时比</strong>（<code>MLF / GHC</code>）。实线为 <code>mlf-ncg</code>，虚线为历史 <code>LLVM</code>。',
+          '<strong>GHC-normalized wall ratios</strong> (<code>MLF / GHC</code>) for all 4 MLF lanes from their respective CI runs. Solid = <code>mlf-ncg</code>, dashed = legacy <code>LLVM</code>.'
+        ),
+        how: [
+          tr('同色 = 同一构建路径，<strong>实线 vs 虚线 = 后端差异</strong>；低于 <code>1.0×</code> 表示快于 GHC。', 'Same color = same route, <strong>solid vs dashed = backend</strong>; below <code>1.0×</code> beats GHC.'),
+          tr('因为已各自除以当轮 GHC，这张图是跨 CI run 最接近公平对照的指标。', 'Dividing each by its same-run GHC makes this the fairest cross-run comparison.'),
+          tr('悬停任意图例项可高亮单条曲线并压暗其余。', 'Hover any legend item to spotlight that line and dim the rest.'),
+        ],
+        note: tr(
+          '若某路径实线长期显著低于虚线，说明 <code>mlf-ncg</code> 带来的加速是真实稳定的，而非 runner 碰巧变快。',
+          'When solid lines consistently stay below dashed lines, the <code>mlf-ncg</code> speedup is real rather than runner noise.'
+        ),
       } : {
-        what: '五条曲线（GHC 参考线 + 四条 MLF 构建路径）在 <code>ubuntu-24.04</code> 单核上冷编译并链接 Frozen 108 模块的<strong>墙钟总耗时（秒）</strong>。',
-        how: ['<strong>越低越快</strong>。重点观察 MLF 曲线是否位于琥珀色 GHC 参考线下方。', mode === 'continuous' ? '虚线菱形点为切换前历史 <code>LLVM</code>，实线圆点为切换后 <code>mlf-ncg</code>，纵向青色虚线标注切换点。' : '不同提交间可能受云端 runner 波动影响，判断回归请优先配合图 2 相对比值。', '鼠标悬停可看阶段拆解（IR/目标文件编译/链接）。'],
-        note: 'Native 工具链准备时间不计入本图耗时；缺少数据的旧提交保留断档。',
+        what: tr(
+          '五条曲线（GHC 参考线 + 四条 MLF 构建路径）在 <code>ubuntu-24.04</code> 单核上冷编译并链接 Frozen 108 模块的<strong>墙钟总耗时（秒）</strong>。',
+          '<strong>Total cold-build wall time (seconds)</strong> for all 5 series (GHC baseline + 4 MLF routes) compiling and linking Frozen 108 on a single <code>ubuntu-24.04</code> core.'
+        ),
+        how: [
+          tr('<strong>越低越快</strong>。重点观察 MLF 曲线是否位于琥珀色 GHC 参考线下方。', '<strong>Lower is faster.</strong> Watch whether MLF curves stay below the amber GHC baseline.'),
+          mode === 'continuous'
+            ? tr('虚线菱形点为切换前历史 <code>LLVM</code>，实线圆点为切换后 <code>mlf-ncg</code>，纵向青色虚线标注切换点。', 'Dashed diamonds = pre-cutover <code>LLVM</code>, solid circles = post-cutover <code>mlf-ncg</code>; vertical cyan line marks the cutover.')
+            : tr('不同提交间可能受云端 runner 波动影响，判断回归请优先配合图 2 相对比值。', 'Absolute seconds fluctuate across cloud runners; pair with Chart 2 ratios to spot regressions.'),
+          tr('鼠标悬停可看阶段拆解（IR/目标文件编译/链接）。', 'Hover any commit to inspect phase breakdowns (IR/object compile/link).'),
+        ],
+        note: tr(
+          'Native 工具链准备时间不计入本图耗时；缺少数据的旧提交保留断档。',
+          'Native toolchain setup wall time is excluded; missing historical points stay blank.'
+        ),
       },
       'chart-ratio': mode => mode === 'combined' ? {
-        what: '按路径计算的<strong>归一化加速比</strong>：<code>(mlf-ncg ÷ GHC) ÷ (LLVM ÷ GHC)</code>。',
-        how: ['<strong>低于 <code>1.0×</code> 表示 <code>mlf-ncg</code> 快于 <code>LLVM</code></strong>（例如 <code>0.60×</code> 代表快约 40%）。', '灰色虚线 <code>1.0×</code> 为持平基线。', 'hover 提示里同时列出未经 GHC 归一化的原始耗时比，方便排查极端 runner 噪音。'],
-        note: '只有在两组数据都覆盖的共同提交上才计算此比值，单侧提交显示为断档。',
+        what: tr(
+          '按路径计算的<strong>归一化加速比</strong>：<code>(mlf-ncg ÷ GHC) ÷ (LLVM ÷ GHC)</code>。',
+          'Per-route <strong>normalized speedup ratio</strong>: <code>(mlf-ncg ÷ GHC) ÷ (LLVM ÷ GHC)</code>.'
+        ),
+        how: [
+          tr('<strong>低于 <code>1.0×</code> 表示 <code>mlf-ncg</code> 快于 <code>LLVM</code></strong>（例如 <code>0.60×</code> 代表快约 40%）。', '<strong>Below <code>1.0×</code> means <code>mlf-ncg</code> beats <code>LLVM</code></strong> (e.g., <code>0.60×</code> ≈ 40% faster).'),
+          tr('灰色虚线 <code>1.0×</code> 为持平基线。', 'Dashed gray <code>1.0×</code> line marks parity.'),
+          tr('hover 提示里同时列出未经 GHC 归一化的原始耗时比，方便排查极端 runner 噪音。', 'Tooltips also include unnormalized raw ratios to diagnose extreme runner variance.'),
+        ],
+        note: tr(
+          '只有在两组数据都覆盖的共同提交上才计算此比值，单侧提交显示为断档。',
+          'Computed only on shared commits covered by both series; single-sided commits remain gaps.'
+        ),
       } : {
-        what: '四条 MLF 构建路径相对<strong>同一轮 GHC -O2</strong> 的耗时比（<code>MLF wall ÷ GHC wall</code>）。',
-        how: ['<strong>低于 <code>1.0×</code> 即快于 GHC</strong>；越低说明编译效率相对优势越大。', '由于同轮同机除以 GHC，这张图能大幅抵消 GitHub 托管 runner 的性能抖动，是最适合盯趋势的核心指标。', mode === 'continuous' ? '可在切换点附近直观看到 <code>mlf-ncg</code> 带来的阶跃式下降。' : '悬停图例可单独聚焦某条路径。'],
-        note: '早于矩阵采集的老提交只有 <code>Hosted fused (B)</code> 和 <code>Native split (C)</code>。',
+        what: tr(
+          '四条 MLF 构建路径相对<strong>同一轮 GHC -O2</strong> 的耗时比（<code>MLF wall ÷ GHC wall</code>）。',
+          'Wall-time ratio of each MLF route over <strong>same-run GHC -O2</strong> (<code>MLF wall ÷ GHC wall</code>).'
+        ),
+        how: [
+          tr('<strong>低于 <code>1.0×</code> 即快于 GHC</strong>；越低说明编译效率相对优势越大。', '<strong>Below <code>1.0×</code> beats GHC</strong>; lower means a larger speedup.'),
+          tr('由于同轮同机除以 GHC，这张图能大幅抵消 GitHub 托管 runner 的性能抖动，是最适合盯趋势的核心指标。', 'Same-run GHC normalization cancels most GitHub runner jitter — the primary trend metric.'),
+          mode === 'continuous'
+            ? tr('可在切换点附近直观看到 <code>mlf-ncg</code> 带来的阶跃式下降。', 'Shows the step-change drop when switching to <code>mlf-ncg</code>.')
+            : tr('悬停图例可单独聚焦某条路径。', 'Hover legend items to focus a single route.'),
+        ],
+        note: tr(
+          '早于矩阵采集的老提交只有 <code>Hosted fused (B)</code> 和 <code>Native split (C)</code>。',
+          'Pre-matrix commits only have <code>Hosted fused (B)</code> and <code>Native split (C)</code>.'
+        ),
       },
       'chart-pairs': mode => mode === 'combined' ? {
-        what: '两组独立 CI run 的<strong>原始绝对冷构建耗时（秒）</strong>叠加展示（含各自当轮的 GHC）。',
-        how: ['实线为 <code>mlf-ncg</code>，虚线为 <code>LLVM</code>。', '由于两轮跑在不同的 runner 上，这里专门保留两条 GHC 参考线，方便一眼看出机器速度差异。'],
-        note: '<strong>切勿直接用本图原始秒数算跨后端加速比</strong>；请以图 1/2 的归一化指标为准。',
+        what: tr(
+          '两组独立 CI run 的<strong>原始绝对冷构建耗时（秒）</strong>叠加展示（含各自当轮的 GHC）。',
+          'Overlay of <strong>raw cold-build wall times (s)</strong> from two independent CI runs (including each run\'s GHC).'
+        ),
+        how: [
+          tr('实线为 <code>mlf-ncg</code>，虚线为 <code>LLVM</code>。', 'Solid = <code>mlf-ncg</code>, dashed = <code>LLVM</code>.'),
+          tr('由于两轮跑在不同的 runner 上，这里专门保留两条 GHC 参考线，方便一眼看出机器速度差异。', 'Both GHC baselines are shown so you can spot runner-speed differences at a glance.'),
+        ],
+        note: tr(
+          '<strong>切勿直接用本图原始秒数算跨后端加速比</strong>；请以图 1/2 的归一化指标为准。',
+          '<strong>Do not compute cross-backend speedups from raw seconds here</strong>; rely on normalized Charts 1 and 2.'
+        ),
       } : {
-        what: '<strong>同一轮 CI 内</strong>两两配对的编译器与路径开销比：拆分/融合（<code>split / fused</code>）与原生/宿主（<code>native / hosted</code>）。',
-        how: ['<code>split / fused</code>：衡量分包调度与独立链接的额外开销（越接近 <code>1.0×</code> 越好）。', '<code>native / hosted</code>：<strong>直接衡量 MLF 生成代码的质量 vs GHC -O2</strong>，同样越接近/低于 <code>1.0×</code> 越好。', '所有配对都取自同一轮 run，无跨轮误差。'],
-        note: '注意在 LLVM 后端中，<code>llvm-to-object</code> 阶段两边都跑同一个外部 Clang，会略微“稀释” <code>native / hosted</code> 差距。',
+        what: tr(
+          '<strong>同一轮 CI 内</strong>两两配对的编译器与路径开销比：拆分/融合（<code>split / fused</code>）与原生/宿主（<code>native / hosted</code>）。',
+          '<strong>Same-run</strong> paired overhead ratios: split vs fused (<code>split / fused</code>) and native vs hosted (<code>native / hosted</code>).'
+        ),
+        how: [
+          tr('<code>split / fused</code>：衡量分包调度与独立链接的额外开销（越接近 <code>1.0×</code> 越好）。', '<code>split / fused</code>: overhead of crate scheduling and separate linking (closer to <code>1.0×</code> is better).'),
+          tr('<code>native / hosted</code>：<strong>直接衡量 MLF 生成代码的质量 vs GHC -O2</strong>，同样越接近/低于 <code>1.0×</code> 越好。', '<code>native / hosted</code>: <strong>tracks MLF generated code quality vs GHC -O2</strong> (closer to or below <code>1.0×</code> is better).'),
+          tr('所有配对都取自同一轮 run，无跨轮误差。', 'Every pair comes from the same CI run with zero cross-run noise.'),
+        ],
+        note: tr(
+          '注意在 LLVM 后端中，<code>llvm-to-object</code> 阶段两边都跑同一个外部 Clang，会略微“稀释” <code>native / hosted</code> 差距。',
+          'Under LLVM, both sides share external Clang for <code>llvm-to-object</code>, which slightly dilutes the <code>native / hosted</code> gap.'
+        ),
       },
       'chart-cpu': () => ({
-        what: '每个构建任务消耗的 <strong>CPU 总时间（用户态 + 内核态，秒）</strong>。',
-        how: ['单核任务下应非常接近墙钟耗时；若墙钟远大于 CPU 时间，说明存在明显 I/O 等待或宿主抢占。', '数值越低表示总计算工作量越少。'],
-        note: '跨 CI run 同样会受 CPU 频率和微架构差异影响。',
+        what: tr(
+          '每个构建任务消耗的 <strong>CPU 总时间（用户态 + 内核态，秒）</strong>。',
+          'Total <strong>CPU time (user + sys, seconds)</strong> consumed by each build task.'
+        ),
+        how: [
+          tr('单核任务下应非常接近墙钟耗时；若墙钟远大于 CPU 时间，说明存在明显 I/O 等待或宿主抢占。', 'On 1 vCPU it should closely match wall time; a large gap signals I/O wait or host preemption.'),
+          tr('数值越低表示总计算工作量越少。', 'Lower values mean less total compute work.'),
+        ],
+        note: tr(
+          '跨 CI run 同样会受 CPU 频率和微架构差异影响。',
+          'Also affected by CPU clock speed and microarchitecture differences across CI runners.'
+        ),
       }),
       'chart-rss': () => ({
-        what: '各构建路径的<strong>内核峰值常驻内存 Peak RSS</strong>（<code>wait4 ru_maxrss</code>，单位 MiB）。',
-        how: ['<strong>越低越省内存</strong>。内存占用基本不受 runner 速度影响，跨提交/跨后端可直接比较。', 'hover 提示里还包含 <code>sampled_process_tree_peak_rss</code>（采样进程树峰值）与前端峰值。'],
-        note: '<code>ru_maxrss</code> 反映子进程高水位；分包模式涉及多进程时请同时参考进程树采样值。',
+        what: tr(
+          '各构建路径的<strong>内核峰值常驻内存 Peak RSS</strong>（<code>wait4 ru_maxrss</code>，单位 MiB）。',
+          '<strong>Kernel peak resident memory (Peak RSS)</strong> per route (<code>wait4 ru_maxrss</code>, MiB).'
+        ),
+        how: [
+          tr('<strong>越低越省内存</strong>。内存占用基本不受 runner 速度影响，跨提交/跨后端可直接比较。', '<strong>Lower uses less memory.</strong> Largely immune to runner speed, so directly comparable across commits and backends.'),
+          tr('hover 提示里还包含 <code>sampled_process_tree_peak_rss</code>（采样进程树峰值）与前端峰值。', 'Tooltips also show <code>sampled_process_tree_peak_rss</code> and frontend peak RSS.'),
+        ],
+        note: tr(
+          '<code>ru_maxrss</code> 反映子进程高水位；分包模式涉及多进程时请同时参考进程树采样值。',
+          '<code>ru_maxrss</code> tracks child high-water mark; check sampled process-tree peak for multi-process split builds.'
+        ),
       }),
       'chart-size': () => ({
-        what: '最终可执行二进制与中间产物的体积（MiB）：<code>Native split Binary</code>、<code>Hosted fused Binary</code>、<code>ghc -O2 Binary</code> 及 IR / <code>.o</code>。',
-        how: ['体积极少受机器速度影响，适合作为<strong>确定性回归监控</strong>。', '<code>LLVM</code> 后端生成的二进制通常小于 GHC；<code>mlf-ncg</code> 直出代码目前略大，随优化推进观察变化。', '连续趋势视图中 <code>Hosted fused</code> 统一使用两侧都有的 <code>program.o</code>，保证同口径衔接。'],
-        note: '<code>Native split</code> 的中间产物在 LLVM 为 LLVM IR（<code>.ll</code>），在 <code>mlf-ncg</code> 为目标文件（<code>objects</code>），切换处数值会跳变。',
+        what: tr(
+          '最终可执行二进制与中间产物的体积（MiB）：<code>Native split Binary</code>、<code>Hosted fused Binary</code>、<code>ghc -O2 Binary</code> 及 IR / <code>.o</code>。',
+          'Final binary and intermediate artifact sizes (MiB): <code>Native split Binary</code>, <code>Hosted fused Binary</code>, <code>ghc -O2 Binary</code>, and IR / <code>.o</code>.'
+        ),
+        how: [
+          tr('体积极少受机器速度影响，适合作为<strong>确定性回归监控</strong>。', 'Sizes do not depend on runner speed — ideal for <strong>deterministic regression tracking</strong>.'),
+          tr('<code>LLVM</code> 后端生成的二进制通常小于 GHC；<code>mlf-ncg</code> 直出代码目前略大，随优化推进观察变化。', '<code>LLVM</code> binaries are typically smaller than GHC; direct <code>mlf-ncg</code> output is larger for now and shrinks as codegen improves.'),
+          tr('连续趋势视图中 <code>Hosted fused</code> 统一使用两侧都有的 <code>program.o</code>，保证同口径衔接。', 'In Continuous view, <code>Hosted fused</code> uses <code>program.o</code> on both sides for apples-to-apples continuity.'),
+        ],
+        note: tr(
+          '<code>Native split</code> 的中间产物在 LLVM 为 LLVM IR（<code>.ll</code>），在 <code>mlf-ncg</code> 为目标文件（<code>objects</code>），切换处数值会跳变。',
+          '<code>Native split</code> intermediates switch from LLVM IR (<code>.ll</code>) to object files (<code>objects</code>), so a step jump is expected at cutover.'
+        ),
       }),
       'chart-rts': () => ({
-        what: '<strong>GHC RTS 确定性堆分配总量（GiB）</strong>，统计 <code>Hosted fused</code> 与 <code>ghc -O2</code> 运行过程中累计分配的字节数。',
-        how: ['<strong>几乎零噪音</strong>！只要源码与算法不变，跨机器跑出的数值几乎完全一致。', '哪怕墙钟时间在抖，只要这里上涨就能立刻抓到真实的多余分配回归。'],
-        note: '该指标只适用于 GHC 托管运行时（Hosted），与原生自研 GC 分配口径不可直接比较。',
+        what: tr(
+          '<strong>GHC RTS 确定性堆分配总量（GiB）</strong>，统计 <code>Hosted fused</code> 与 <code>ghc -O2</code> 运行过程中累计分配的字节数。',
+          '<strong>Deterministic GHC RTS total heap allocation (GiB)</strong> for <code>Hosted fused</code> and <code>ghc -O2</code>.'
+        ),
+        how: [
+          tr('<strong>几乎零噪音</strong>！只要源码与算法不变，跨机器跑出的数值几乎完全一致。', '<strong>Virtually zero noise</strong> — unchanged code produces nearly identical byte counts on any runner.'),
+          tr('哪怕墙钟时间在抖，只要这里上涨就能立刻抓到真实的多余分配回归。', 'Catches real allocation regressions immediately even when wall time is noisy.'),
+        ],
+        note: tr(
+          '该指标只适用于 GHC 托管运行时（Hosted），与原生自研 GC 分配口径不可直接比较。',
+          'Applies only to the GHC-hosted runtime; not directly comparable with native GC lower bounds.'
+        ),
       }),
       'chart-bdwgc': () => ({
-        what: '<code>Native split</code> 路径下<strong>自研 / 原生 GC 的分配下界（左轴 ≥GiB）</strong>与<strong>回收耗时（右轴 秒）</strong>。',
-        how: ['左轴青色线越低通常意味着临时分配越少；右轴橙/红线表示完整 GC 与 World-stopped 停顿耗时。', '可用于观察运行时 GC 优化对停顿与内存周转的实际收益。'],
-        note: '<strong>重要口径</strong>：分配量是在 GC collection 边界采集的<strong>下界（≥）</strong>，不能直接和 GHC RTS 累计分配量横比。',
+        what: tr(
+          '<code>Native split</code> 路径下<strong>自研 / 原生 GC 的分配下界（左轴 ≥GiB）</strong>与<strong>回收耗时（右轴 秒）</strong>。',
+          '<strong>Native GC allocation lower bound (left ≥GiB)</strong> and <strong>collection time (right s)</strong> on the <code>Native split</code> route.'
+        ),
+        how: [
+          tr('左轴青色线越低通常意味着临时分配越少；右轴橙/红线表示完整 GC 与 World-stopped 停顿耗时。', 'Lower cyan line generally indicates less allocation churn; orange/red lines track full GC and world-stopped pause time.'),
+          tr('可用于观察运行时 GC 优化对停顿与内存周转的实际收益。', 'Useful for tracking GC pause and memory turnover improvements.'),
+        ],
+        note: tr(
+          '<strong>重要口径</strong>：分配量是在 GC collection 边界采集的<strong>下界（≥）</strong>，不能直接和 GHC RTS 累计分配量横比。',
+          '<strong>Important caveat</strong>: allocation is a <strong>lower bound (≥)</strong> sampled at collection boundaries; do not compare directly against GHC RTS bytes.'
+        ),
       }),
       'chart-cross-seed': () => ({
-        what: '<strong>同一台 CI runner、同一轮内</strong>，固定 <code>output_backend = mlf-ncg</code>（零 Clang 稀释），比较 <code>mlf-ncg</code> 编出的 <code>emlf</code> 与 <code>LLVM + Clang -O2</code> 编出的 <code>emlf</code> 编译同一份 Frozen 108 模块的耗时比。',
-        how: ['<strong>低于 <code>1.0×</code> 表示 <code>mlf-ncg</code> 生成的代码跑得比 <code>LLVM + Clang -O2</code> 更快</strong>。', '彻底排除了跨 run runner 噪音与后端输出方式差异，是纯运行时代码质量的终极尺子。'],
-        note: '自动聚焦到已包含 <code>cross_seed_llvm</code> 数据的提交。',
+        what: tr(
+          '<strong>同一台 CI runner、同一轮内</strong>，固定 <code>output_backend = mlf-ncg</code>（零 Clang 稀释），比较 <code>mlf-ncg</code> 编出的 <code>emlf</code> 与 <code>LLVM + Clang -O2</code> 编出的 <code>emlf</code> 编译同一份 Frozen 108 模块的耗时比。',
+          '<strong>Same runner, same CI round</strong> with fixed <code>output_backend = mlf-ncg</code> (zero Clang dilution): wall-time ratio of <code>mlf-ncg</code>-built <code>emlf</code> over <code>LLVM + Clang -O2</code>-built <code>emlf</code> compiling Frozen 108.'
+        ),
+        how: [
+          tr('<strong>低于 <code>1.0×</code> 表示 <code>mlf-ncg</code> 生成的代码跑得比 <code>LLVM + Clang -O2</code> 更快</strong>。', '<strong>Below <code>1.0×</code> means <code>mlf-ncg</code>-generated code runs faster than <code>LLVM + Clang -O2</code>.</strong>'),
+          tr('彻底排除了跨 run runner 噪音与后端输出方式差异，是纯运行时代码质量的终极尺子。', 'Eliminates both cross-run runner jitter and output-backend differences — the cleanest codegen quality ruler.'),
+        ],
+        note: tr(
+          '自动聚焦到已包含 <code>cross_seed_llvm</code> 数据的提交。',
+          'Automatically zooms to commits carrying <code>cross_seed_llvm</code> measurements.'
+        ),
       }),
       'chart-cross-seed-wall': () => ({
-        what: '<strong>同一轮 CI 内</strong>，固定 <code>output_backend = mlf-ncg</code>，直接展示 <strong>GHC-seed / LLVM-seed / NCG-seed</strong> 三种编译器编译同一份 Frozen 108 模块的<strong>绝对耗时（秒）</strong>（含同轮 GHC <code>-O2</code> 参考线）。',
-        how: ['<strong>同色 = 同路径，实线 = NCG-seed，虚线菱形 = LLVM-seed，细点线 = GHC-seed</strong>。', '悬停图例可单独聚焦某一种子；对比同轮竖直高度即可直观看到三种子之间的绝对秒数差。'],
-        note: '跨提交的绝对秒数仍会受 CI runner 速度影响（可结合琥珀色 <code>GHC -O2</code> 参考线判断）；看跨提交趋势请配合左侧图 9 比值。',
+        what: tr(
+          '<strong>同一轮 CI 内</strong>，固定 <code>output_backend = mlf-ncg</code>，直接展示 <strong>GHC-seed / LLVM-seed / NCG-seed</strong> 三种编译器编译同一份 Frozen 108 模块的<strong>绝对耗时（秒）</strong>（含同轮 GHC <code>-O2</code> 参考线）。',
+          '<strong>Same CI round</strong> with fixed <code>output_backend = mlf-ncg</code>: absolute cold-build wall time (s) for <strong>GHC-seed / LLVM-seed / NCG-seed</strong> compiling Frozen 108, plus same-round GHC <code>-O2</code>.'
+        ),
+        how: [
+          tr('<strong>同色 = 同路径，实线 = NCG-seed，虚线菱形 = LLVM-seed，细点线 = GHC-seed</strong>。', '<strong>Same color = same route; solid = NCG-seed, dashed diamond = LLVM-seed, dotted = GHC-seed.</strong>'),
+          tr('悬停图例可单独聚焦某一种子；对比同轮竖直高度即可直观看到三种子之间的绝对秒数差。', 'Hover legend items to isolate a seed; vertical spacing within a column shows the exact second gap.'),
+        ],
+        note: tr(
+          '跨提交的绝对秒数仍会受 CI runner 速度影响（可结合琥珀色 <code>GHC -O2</code> 参考线判断）；看跨提交趋势请配合左侧图 9 比值。',
+          'Absolute seconds still vary across runners (use the amber <code>GHC -O2</code> line as context); use Chart 9 ratios for cross-commit trends.'
+        ),
       }),
     };
 
@@ -3179,10 +3620,10 @@
         ? `${latest.sha} · ${latest.backend === 'mlf-ncg' ? 'mlf-ncg' : 'LLVM'}`
         : latest.sha;
       const stats = [
-        { label: `最新 (${latestTag})`, value: fmtNum(latest.v, digits, unit), note: `有效样本 ${pts.length} 个` },
-        { label: '窗口中位数', value: fmtNum(med, digits, unit), note: `${first.sha} → ${latest.sha}` },
-        { label: '最低 / 最大', value: `${fmtNum(minPt.v, digits)} / ${fmtNum(maxPt.v, digits)}${unit}`, note: `${minPt.sha} · ${maxPt.sha}` },
-        { label: '区间变化', value: chg == null ? '—' : `${chgSign}${chg.toFixed(1)}%`, note: `${fmtNum(first.v, digits, unit)} → ${fmtNum(latest.v, digits, unit)}`, color: chgColor },
+        { label: `${tr('最新', 'Latest')} (${latestTag})`, value: fmtNum(latest.v, digits, unit), note: tr(`有效样本 ${pts.length} 个`, `${pts.length} valid samples`) },
+        { label: tr('窗口中位数', 'Window median'), value: fmtNum(med, digits, unit), note: `${first.sha} → ${latest.sha}` },
+        { label: tr('最低 / 最大', 'Min / Max'), value: `${fmtNum(minPt.v, digits)} / ${fmtNum(maxPt.v, digits)}${unit}`, note: `${minPt.sha} · ${maxPt.sha}` },
+        { label: tr('区间变化', 'Range delta'), value: chg == null ? '—' : `${chgSign}${chg.toFixed(1)}%`, note: `${fmtNum(first.v, digits, unit)} → ${fmtNum(latest.v, digits, unit)}`, color: chgColor },
       ];
       if (STATE.series === 'continuous') {
         const llvmVals = pts.filter(p => p.backend === 'llvm').map(p => p.v);
@@ -3193,9 +3634,9 @@
           const d = pctChange(nm, lm);
           const ds = d != null && d > 0 ? '+' : '';
           stats.push({
-            label: '分组中位 (LLVM → NCG)',
+            label: tr('分组中位 (LLVM → NCG)', 'Group median (LLVM → NCG)'),
             value: `${fmtNum(lm, digits)} → ${fmtNum(nm, digits)}${unit}`,
-            note: `${d == null ? '—' : `${ds}${d.toFixed(1)}%`} · 样本 ${llvmVals.length} / ${ncgVals.length}`,
+            note: `${d == null ? '—' : `${ds}${d.toFixed(1)}%`} · ${tr('样本', 'n=')} ${llvmVals.length} / ${ncgVals.length}`,
             color: d == null || Math.abs(d) < 0.05 ? 'var(--text-2)' : ((lowerIsBetter ? d < 0 : d > 0) ? 'var(--good)' : 'var(--bad)'),
           });
         }
@@ -3207,7 +3648,7 @@
       const el = document.getElementById('modal-stats');
       if (!el) return;
       if (!stats.length) {
-        el.innerHTML = '<div class="modal-stat"><span class="modal-stat-label">统计</span><span class="modal-stat-value">暂无有效数据</span></div>';
+        el.innerHTML = `<div class="modal-stat"><span class="modal-stat-label">${tr('统计', 'Stats')}</span><span class="modal-stat-value">${tr('暂无有效数据', 'No valid data')}</span></div>`;
         return;
       }
       el.innerHTML = stats.map(s => `
@@ -3227,13 +3668,13 @@
         : `<p>${explain.how}</p>`;
       el.innerHTML = `
         <div class="explain-block">
-          <h4>测的是什么</h4>
+          <h4>${tr('测的是什么', 'What it measures')}</h4>
           <p>${explain.what}</p>
-          <h4 style="margin-top:12px;">注意事项</h4>
+          <h4 style="margin-top:12px;">${tr('注意事项', 'Caveats')}</h4>
           <p>${explain.note}</p>
         </div>
         <div class="explain-block">
-          <h4>怎么读这张图</h4>
+          <h4>${tr('怎么读这张图', 'How to read it')}</h4>
           ${howHtml}
         </div>
       `;
@@ -3265,23 +3706,23 @@
         const fDiff = fN != null && fL != null ? (fN - fL) : null;
         return [
           {
-            label: `最新 Fused · NCG-seed (${latest.commit_short})`,
+            label: `${tr('最新', 'Latest')} Fused · NCG-seed (${latest.commit_short})`,
             value: fmtNum(fN, 1, ' s'),
             note: `vs LLVM-seed: ${fDiff == null ? '—' : `${fDiff >= 0 ? '+' : ''}${fDiff.toFixed(1)} s`} (${fmtNum(fRatio, 3, '×')})`,
             color: fDiff != null ? (fDiff <= 0 ? 'var(--good)' : 'var(--bad)') : undefined,
           },
           {
-            label: '最新 Fused · LLVM-seed',
+            label: `${tr('最新', 'Latest')} Fused · LLVM-seed`,
             value: fmtNum(fL, 1, ' s'),
-            note: `有效样本 ${crossRows.length} 个`,
+            note: tr(`有效样本 ${crossRows.length} 个`, `${crossRows.length} valid samples`),
           },
           {
-            label: '最新 Fused · GHC-seed',
+            label: `${tr('最新', 'Latest')} Fused · GHC-seed`,
             value: fmtNum(fG, 1, ' s'),
-            note: `GHC -O2 参考: ${fmtNum(ghc, 1, ' s')}`,
+            note: `${tr('GHC -O2 参考', 'GHC -O2 ref')}: ${fmtNum(ghc, 1, ' s')}`,
           },
           {
-            label: '最新 Split · NCG / LLVM',
+            label: `${tr('最新', 'Latest')} Split · NCG / LLVM`,
             value: `${fmtNum(sN, 1)} / ${fmtNum(sL, 1)} s`,
             note: `GHC-seed: ${fmtNum(sG, 1, ' s')} · ${fmtNum(cs.ratios?.split_ncg_seed_over_llvm_seed, 3, '×')}`,
           },
@@ -3349,8 +3790,8 @@
       const shortKey = chartId.replace('chart-', '');
       const titleEl = document.getElementById(`chart-title-${shortKey}`);
       const unitEl = document.getElementById(`chart-unit-${shortKey}`);
-      const modeName = { continuous: '连续趋势', combined: '合并对比', 'mlf-ncg': 'mlf-ncg', llvm: 'LLVM' }[STATE.series] || STATE.series;
-      document.getElementById('modal-eyebrow').textContent = `图表详图 · ${modeName} · ${idx + 1} / ${availableCharts.length}`;
+      const modeName = modeLabelName(STATE.series);
+      document.getElementById('modal-eyebrow').textContent = `${tr('图表详图', 'Chart detail')} · ${modeName} · ${idx + 1} / ${availableCharts.length}`;
       document.getElementById('modal-title').textContent = titleEl?.textContent || chartId;
       document.getElementById('modal-subtitle').textContent = unitEl?.textContent || '';
 
@@ -3374,7 +3815,7 @@
       if (!modal) return;
       const c = palette();
       const seriesMap = Object.fromEntries(seriesDefs().map(([k, label, color]) => [k, { label, color }]));
-      const info = LANE_INFO[laneKey] || LANE_INFO.hosted_fused;
+      const info = getLaneInfo()[laneKey] || getLaneInfo().hosted_fused;
       const meta = seriesMap[laneKey] || { label: info.name, color: c.emlf };
       const isCombined = STATE.series === 'combined';
       const isContinuous = STATE.series === 'continuous';
@@ -3383,14 +3824,14 @@
       STATE.modal.kind = 'kpi';
       STATE.modal.id = laneKey;
 
-      const modeName = { continuous: '连续趋势', combined: '合并对比', 'mlf-ncg': 'mlf-ncg', llvm: 'LLVM' }[STATE.series] || STATE.series;
-      document.getElementById('modal-eyebrow').textContent = `KPI 详图 · ${modeName} · ${Math.max(1, idx + 1)} / ${KPI_ORDER.length}`;
+      const modeName = modeLabelName(STATE.series);
+      document.getElementById('modal-eyebrow').textContent = `${tr('KPI 详图', 'KPI detail')} · ${modeName} · ${Math.max(1, idx + 1)} / ${KPI_ORDER.length}`;
       document.getElementById('modal-title').textContent = isCombined
-        ? (laneKey === 'ghc' ? '当轮 GHC 差异 (NCG / LLVM)' : `${meta.label} · 归一化 NCG / LLVM`)
-        : `${meta.label} · 冷构建耗时`;
+        ? (laneKey === 'ghc' ? tr('当轮 GHC 差异 (NCG / LLVM)', 'Same-commit GHC diff (NCG / LLVM)') : `${meta.label} · ${tr('归一化 NCG / LLVM', 'normalized NCG / LLVM')}`)
+        : `${meta.label} · ${tr('冷构建耗时', 'cold build wall time')}`;
       document.getElementById('modal-subtitle').textContent = isCombined
-        ? (laneKey === 'ghc' ? '跨 CI run 噪音参考 · 接近 1.0× 代表两轮机器速度一致' : '(NCG/GHC) ÷ (LLVM/GHC) · 低于 1.0× 表示 mlf-ncg 更快')
-        : (laneKey === 'ghc' ? 'GHC 9.14.1 -O2 -j1 单核冷构建耗时（秒）' : '单路径耗时与同轮 GHC 参考线对比（秒）');
+        ? (laneKey === 'ghc' ? tr('跨 CI run 噪音参考 · 接近 1.0× 代表两轮机器速度一致', 'Cross-run CI noise ref · ~1.0× means matching runner speeds') : tr('(NCG/GHC) ÷ (LLVM/GHC) · 低于 1.0× 表示 mlf-ncg 更快', '(NCG/GHC) ÷ (LLVM/GHC) · <1.0× means mlf-ncg faster'))
+        : (laneKey === 'ghc' ? tr('GHC 9.14.1 -O2 -j1 单核冷构建耗时（秒）', 'GHC 9.14.1 -O2 -j1 single-core cold build wall time (s)') : tr('单路径耗时与同轮 GHC 参考线对比（秒）', 'Single-route wall time vs same-run GHC baseline (s)'));
 
       const labels = rows.map(r => r.commit_short);
       const ptRadius = rows.length <= 25 ? 3 : 1.5;
@@ -3405,7 +3846,7 @@
         const read = laneKey === 'ghc' ? r => ghcRunRatio(r) : r => ncgOverLlvmNorm(r, laneKey);
         datasets = [
           {
-            label: laneKey === 'ghc' ? 'GHC NCG / LLVM' : `${meta.label} (NCG/LLVM 归一)`,
+            label: laneKey === 'ghc' ? 'GHC NCG / LLVM' : `${meta.label} (${tr('NCG/LLVM 归一', 'NCG/LLVM norm')})`,
             data: rows.map(read),
             borderColor: meta.color,
             backgroundColor: hexWithAlpha(meta.color, 0.12),
@@ -3416,7 +3857,7 @@
             fill: true,
           },
           {
-            label: '1.0× 基线（持平）',
+            label: tr('1.0× 基线（持平）', '1.0× baseline (parity)'),
             data: rows.map(() => 1),
             borderColor: c.baseline,
             backgroundColor: c.baseline,
@@ -3448,7 +3889,7 @@
         });
         if (laneKey !== 'ghc') {
           datasets.push({
-            label: 'GHC -O2 参考 (s)',
+            label: tr('GHC -O2 参考 (s)', 'GHC -O2 ref (s)'),
             data: rows.map(e => lane(e, 'ghc').wall_s ?? null),
             borderColor: c.ghc,
             backgroundColor: c.ghc,
@@ -3467,8 +3908,18 @@
       renderModalExplain({
         what: info.what,
         how: isCombined && laneKey !== 'ghc'
-          ? ['图中主曲线展示 <strong>(mlf-ncg ÷ GHC) ÷ (LLVM ÷ GHC)</strong>。', '虚线 <code>1.0×</code> 为持平基线；在线下方说明 <code>mlf-ncg</code> 快于 <code>LLVM</code>。', '右上角 <code>← / →</code> 可切换其它 KPI 卡片。']
-          : [info.how, isContinuous ? '虚线菱形为切换前历史 <code>LLVM</code>，实线圆点为切换后 <code>mlf-ncg</code>。' : '同一视图内已叠加 GHC 参考线（若适用），便于判断绝对变化是否来自机器波动。', '按 <code>Esc</code> 关闭，或用 <code>← / →</code> 连续浏览。'],
+          ? [
+            tr('图中主曲线展示 <strong>(mlf-ncg ÷ GHC) ÷ (LLVM ÷ GHC)</strong>。', 'Main curve plots <strong>(mlf-ncg ÷ GHC) ÷ (LLVM ÷ GHC)</strong>.'),
+            tr('虚线 <code>1.0×</code> 为持平基线；在线下方说明 <code>mlf-ncg</code> 快于 <code>LLVM</code>。', 'Dashed <code>1.0×</code> marks parity; below it means <code>mlf-ncg</code> beats <code>LLVM</code>.'),
+            tr('右上角 <code>← / →</code> 可切换其它 KPI 卡片。', 'Use <code>← / →</code> in the top-right to step through KPI cards.'),
+          ]
+          : [
+            info.how,
+            isContinuous
+              ? tr('虚线菱形为切换前历史 <code>LLVM</code>，实线圆点为切换后 <code>mlf-ncg</code>。', 'Dashed diamonds = pre-cutover <code>LLVM</code>, solid circles = post-cutover <code>mlf-ncg</code>.')
+              : tr('同一视图内已叠加 GHC 参考线（若适用），便于判断绝对变化是否来自机器波动。', 'GHC baseline is overlaid where applicable to separate runner variance from real changes.'),
+            tr('按 <code>Esc</code> 关闭，或用 <code>← / →</code> 连续浏览。', 'Press <code>Esc</code> to close, or <code>← / →</code> to browse.'),
+          ],
         note: info.caveat,
       });
 
@@ -3479,10 +3930,10 @@
           }
           const n = r.ncg ? lane(r.ncg, laneKey) : null;
           const l = r.llvm ? lane(r.llvm, laneKey) : null;
-          return [`原始 NCG ${fmtNum(n?.wall_s, 1, 's')} / LLVM ${fmtNum(l?.wall_s, 1, 's')}`, `GHC NCG/LLVM: ${fmtNum(ghcRunRatio(r), 3, '×')}`];
+          return [`${tr('原始', 'Raw')} NCG ${fmtNum(n?.wall_s, 1, 's')} / LLVM ${fmtNum(l?.wall_s, 1, 's')}`, `GHC NCG/LLVM: ${fmtNum(ghcRunRatio(r), 3, '×')}`];
         }
         const row = lane(r, laneKey);
-        return laneKey === 'ghc' ? [] : [`相对 GHC: ${fmtNum(row.ratio_over_ghc_wall, 3, '×')}`];
+        return laneKey === 'ghc' ? [] : [`${tr('相对 GHC', 'vs GHC')}: ${fmtNum(row.ratio_over_ghc_wall, 3, '×')}`];
       }, { y: yAxisConfig(yUnit) });
       if (isContinuous && cutoverIdx > 0) {
         opts.plugins.cutoverLine = { index: cutoverIdx, label: `mlf-ncg (${rows[cutoverIdx].commit_short}) →` };
