@@ -44,7 +44,7 @@ const makeButtons = (items, initial) => items.map(value => {
     click: () => handlers.click(),
   };
 });
-const seriesButtons = makeButtons(['llvm', 'mlf-ncg', 'combined'], 'llvm');
+const seriesButtons = makeButtons(['llvm', 'mlf-ncg', 'combined', 'continuous'], 'llvm');
 const rangeButtons = makeButtons(['20', '50', 'all'], '20');
 const overlapButtons = makeButtons(['common', 'union'], 'common');
 let fetchImpl = async url => mockResponses[url];
@@ -398,7 +398,54 @@ ready.then(async () => {
   assert.equal(charts['chart-wall'].data.labels.length, realCommonCount);
   assert.ok(charts['chart-ratio'].data.datasets.length === 5);
 
-  console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, and combined comparison view.');
+  // 7. Continuous trend stitches historical LLVM and post-cutover mlf-ncg into one line per route.
+  mockResponses['./data/history.json'] = {
+    ok: true,
+    status: 200,
+    json: async () => ({ schema: 'mlf-perf-history-v1', updated_at: '2026-12-21T00:05:00Z', entries: [llvmOnly, pairedLlvm] }),
+  };
+  mockResponses['./data/history-ncg.json'] = {
+    ok: true,
+    status: 200,
+    json: async () => ({ schema: 'mlf-perf-history-ncg-v1', backend: 'mlf-ncg', updated_at: '2026-12-22T00:05:00Z', entries: [pairedNcg, ncgOnly] }),
+  };
+  seriesButtons[3].click();
+  await flush();
+  assert.equal(elements.get('dashboard').style.display, 'block');
+  assert.equal(elements.get('combined-filter-group').style.display, 'none');
+  assert.equal(elements.get('data-json-link-secondary').style.display, 'inline');
+  assert.equal(elements.get('chart-title-wall').textContent, '1. 冷构建耗时（连续趋势）');
+  assert.deepEqual([...charts['chart-wall'].data.labels], ['2222222', '1111111', '3333333']);
+  assert.equal(charts['chart-wall'].data.datasets.length, 5);
+  assert.deepEqual([...charts['chart-wall'].data.datasets[1].data], [80, 60, 60]);
+  assert.equal(charts['chart-wall'].options.plugins.cutoverLine.index, 1);
+  assert.deepEqual([...charts['chart-wall'].data.datasets[1].segment.borderDash({ p1DataIndex: 0 })], [5, 4]);
+  assert.deepEqual([...charts['chart-wall'].data.datasets[1].segment.borderDash({ p1DataIndex: 1 })], []);
+  assert.equal(charts['chart-size'].data.datasets[3].label, 'Hosted fused program.o (MiB)');
+  assert.deepEqual([...charts['chart-size'].data.datasets[3].data], [14, 12.5, 12.5]);
+  assert.match(elements.get('runs-tbody').innerHTML, /badge-ncg">mlf-ncg/);
+  assert.match(elements.get('runs-tbody').innerHTML, /badge-llvm">LLVM/);
+  assert.match(elements.get('range-summary').textContent, /历史 LLVM 1 次 \+ mlf-ncg 2 次/);
+  assert.match(elements.get('range-summary').textContent, /切换点 1111111/);
+
+  // Real repo history files load cleanly in continuous mode.
+  mockResponses['./data/history.json'] = { ok: true, status: 200, json: async () => realLlvm };
+  mockResponses['./data/history-ncg.json'] = { ok: true, status: 200, json: async () => realNcg };
+  seriesButtons[3].click();
+  await flush();
+  assert.equal(elements.get('dashboard').style.display, 'block');
+  assert.equal(charts['chart-wall'].data.labels.length, realLlvm.entries.length);
+  assert.equal(charts['chart-wall'].data.datasets.length, 5);
+  const expectedCutover = realLlvm.entries.findIndex(e => e.commit_sha === realNcg.entries[0].commit_sha);
+  assert.equal(charts['chart-wall'].options.plugins.cutoverLine.index, expectedCutover);
+
+  // Switching back to LLVM restores single-backend header and hides secondary JSON link.
+  seriesButtons[0].click();
+  await flush();
+  assert.equal(elements.get('data-json-link-secondary').style.display, 'none');
+  assert.equal(elements.get('chart-title-wall').textContent, '1. 冷构建耗时');
+
+  console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, combined view, and continuous trend view.');
 }).catch(err => {
   console.error(err);
   process.exit(1);

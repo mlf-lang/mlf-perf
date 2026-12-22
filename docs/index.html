@@ -354,6 +354,8 @@
     .badge-dispatch { color: #93c5fd; border-color: rgba(96, 165, 250, 0.35); }
     .badge-schedule { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); }
     .badge-manual { color: #fcd34d; border-color: rgba(251, 191, 36, 0.35); }
+    .badge-llvm { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); }
+    .badge-ncg { color: #67e8f9; border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.1); }
 
     .empty-state {
       background: var(--panel);
@@ -393,6 +395,7 @@
           <button class="range-btn series-btn active" data-series="llvm">LLVM (历史基线)</button>
           <button class="range-btn series-btn" data-series="mlf-ncg">mlf-ncg (Direct Native)</button>
           <button class="range-btn series-btn" data-series="combined">合并对比</button>
+          <button class="range-btn series-btn" data-series="continuous">连续趋势</button>
         </div>
         <div class="header-links">
           <a href="https://github.com/mlf-lang/mlf" target="_blank" rel="noopener">mlf-lang/mlf ↗</a>
@@ -557,6 +560,53 @@
       bdwgc: ['8. Native split GC 分配下界对比', '左轴 ≥GiB · 右轴 秒 · 实线 mlf-ncg · 虚线 LLVM'],
     };
 
+    const CHART_HEADERS_CONTINUOUS = {
+      wall: ['1. 冷构建耗时（连续趋势）', '秒 · 虚线 LLVM · 实线 mlf-ncg · 同一路径一条线'],
+      ratio: ['2. MLF / GHC 耗时比（连续趋势）', '低于 1× 表示快于 GHC · 虚线 LLVM · 实线 mlf-ncg'],
+      pairs: ['3. 同轮耗时比（连续趋势）', '按编译器或构建路径配对 · 虚线 LLVM · 实线 mlf-ncg'],
+      cpu: ['4. CPU 时间（连续趋势）', '秒 · 用户态与内核态之和 · 虚线 LLVM · 实线 mlf-ncg'],
+      rss: ['5. 峰值内存 Peak RSS（连续趋势）', 'MiB（wait4 ru_maxrss，越低越好）'],
+      size: ['6. 产物 / 二进制体积（连续趋势）', 'MiB · Hosted 统一用 program.o · 虚线 LLVM · 实线 mlf-ncg'],
+      rts: ['7. GHC RTS 确定性分配量（连续趋势）', 'GiB（Hosted fused 与 GHC -O2）'],
+      bdwgc: ['8. Native split GC 分配下界与耗时（连续趋势）', '左轴：≥GiB · 右轴：秒 (s)'],
+    };
+
+    const cutoverLinePlugin = {
+      id: 'cutoverLine',
+      afterDatasetsDraw(chart, _args, pluginOptions) {
+        const idx = pluginOptions?.index;
+        if (idx == null || idx <= 0 || !chart.scales?.x || !chart.chartArea) return;
+        const { x } = chart.scales;
+        const area = chart.chartArea;
+        const px = (x.getPixelForValue(idx - 1) + x.getPixelForValue(idx)) / 2;
+        if (!Number.isFinite(px) || px < area.left || px > area.right) return;
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+        ctx.lineWidth = 1.25;
+        ctx.moveTo(px, area.top);
+        ctx.lineTo(px, area.bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.9)';
+        ctx.textBaseline = 'top';
+        const label = pluginOptions?.label || '切换 mlf-ncg →';
+        const labelW = ctx.measureText(label).width;
+        const alignRight = px + 6 + labelW > area.right;
+        const textX = alignRight ? px - 6 : px + 6;
+        const boxX = alignRight ? textX - labelW - 4 : textX - 4;
+        ctx.fillStyle = 'rgba(11, 16, 32, 0.82)';
+        ctx.fillRect(boxX, area.top + 3, labelW + 8, 16);
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.95)';
+        ctx.textAlign = alignRight ? 'right' : 'left';
+        ctx.fillText(label, textX, area.top + 5.5);
+        ctx.restore();
+      },
+    };
+
     const TABLE_HEAD_SINGLE = `
       <tr>
         <th>Commit</th>
@@ -634,6 +684,26 @@
           if (a.producer_emlf_mib != null) lines.push(`  Producer emlf:       ${fmtNum(a.producer_emlf_mib, 2, ' MiB')}`);
           if (n?.cold_dir_mib != null) lines.push(`  Native cold dir:     ${fmtNum(n.cold_dir_mib, 1, ' MiB')}`);
           return lines;
+        },
+      },
+      continuous: {
+        dataUrl: './data/history-ncg.json',
+        linkText: 'history-ncg.json ↗',
+        dataLabel: 'docs/data/history.json + docs/data/history-ncg.json',
+        emptyHtml: '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法拼接连续趋势。',
+        hostedArtifactLabel: 'Hosted fused program.o (MiB)',
+        hostedArtifactRead: e => e.metrics.artifact_size.program_o_mib,
+        nativeArtifactLabel: 'Native split IR / objects (MiB)',
+        nativeArtifactRead: e => (e._backend === 'mlf-ncg' ? e.metrics.native?.objects_mib : e.metrics.native?.llvm_mib) ?? null,
+        wallBreakdown(e) {
+          return e._backend === 'mlf-ncg'
+            ? SERIES_META['mlf-ncg'].wallBreakdown(e)
+            : SERIES_META.llvm.wallBreakdown(e);
+        },
+        sizeExtraLines(e) {
+          return e._backend === 'mlf-ncg'
+            ? SERIES_META['mlf-ncg'].sizeExtraLines(e)
+            : SERIES_META.llvm.sizeExtraLines(e);
         },
       },
     };
@@ -732,9 +802,17 @@
       return { missing: '未测', failed: '失败', timeout: '超时', unsupported: '不支持' }[status] || '未测';
     }
 
+    function backendBadge(backend) {
+      if (backend === 'mlf-ncg') return '<span class="badge badge-ncg">mlf-ncg</span>';
+      if (backend === 'llvm') return '<span class="badge badge-llvm">LLVM</span>';
+      return '';
+    }
+
     function renderKPIs(entries) {
       const latest = entries[entries.length - 1];
       const prev = entries[entries.length - 2];
+      const isContinuous = STATE.series === 'continuous';
+      const backendPrefix = isContinuous && latest._backend ? `${latest._backend} · ` : '';
       const cards = SERIES.map(([key, label]) => {
         const row = lane(latest, key);
         const empty = row.wall_s == null;
@@ -743,7 +821,9 @@
           value: empty ? statusText(row.status) : fmtNum(row.wall_s, 2, ' s'),
           delta: pctChange(row.wall_s, prev && lane(prev, key).wall_s),
           emptyLabel: empty ? '暂无数据' : '无上次对照',
-          sub: key === 'ghc' ? '同轮参考 · -j1' : `相对 GHC ${fmtNum(row.ratio_over_ghc_wall, 3, '×')}`,
+          sub: key === 'ghc'
+            ? `${backendPrefix}同轮参考 · -j1`
+            : `${backendPrefix}相对 GHC ${fmtNum(row.ratio_over_ghc_wall, 3, '×')}`,
         };
       });
 
@@ -793,7 +873,8 @@
               afterTitle(items) {
                 const idx = items[0]?.dataIndex ?? 0;
                 const e = entries[idx];
-                return `${fmtDateShort(e.commit_date || e.timestamp_utc)} UTC (${e.trigger})`;
+                const backendNote = e._backend ? ` · 后端: ${e._backend}` : '';
+                return `${fmtDateShort(e.commit_date || e.timestamp_utc)} UTC (${e.trigger})${backendNote}`;
               },
               afterBody(items) {
                 if (!extraTooltipLines) return [];
@@ -834,21 +915,56 @@
     }
 
     function renderCharts(entries) {
+      const isContinuous = STATE.series === 'continuous';
       const meta = SERIES_META[STATE.series] || SERIES_META.llvm;
       const labels = entries.map(e => e.commit_short);
       const ptRadius = entries.length <= 25 ? 4 : 2.5;
+      const cutoverIdx = isContinuous ? entries.findIndex(e => e._backend === 'mlf-ncg') : -1;
+      const cutoverCommit = cutoverIdx > 0 ? entries[cutoverIdx].commit_short : null;
+      const chartPlugins = isContinuous && cutoverIdx > 0 ? [cutoverLinePlugin] : [];
+
+      function continuousStyle(defaultDash = undefined) {
+        if (!isContinuous) {
+          return defaultDash ? { borderDash: defaultDash, pointRadius: ptRadius } : { pointRadius: ptRadius };
+        }
+        return {
+          borderDash: defaultDash,
+          pointRadius: entries.map(e => (e._backend === 'mlf-ncg' ? ptRadius : Math.max(1.8, ptRadius - 0.6))),
+          pointStyle: entries.map(e => (e._backend === 'mlf-ncg' ? 'circle' : 'rectRot')),
+          segment: {
+            borderDash: ctx => {
+              const target = entries[ctx.p1DataIndex];
+              if (defaultDash) return defaultDash;
+              return target?._backend === 'mlf-ncg' ? [] : [5, 4];
+            },
+          },
+        };
+      }
+
+      function withCutover(options) {
+        if (!isContinuous || cutoverIdx <= 0) return options;
+        return {
+          ...options,
+          plugins: {
+            ...options.plugins,
+            cutoverLine: { index: cutoverIdx, label: `切换 mlf-ncg (${cutoverCommit}) →` },
+          },
+        };
+      }
 
       function plot(id, series, read, unit, tooltip = null) {
         const datasets = series.map(([key, label, color]) => ({
-          label, borderColor: color, backgroundColor: color, pointRadius: ptRadius,
+          label, borderColor: color, backgroundColor: color,
+          ...continuousStyle(),
           data: entries.map(e => read(e, key) ?? null),
         }));
         mountChart(id, {
           type: 'line',
           data: { labels, datasets },
-          options: commonChartOptions(entries, tooltip, {
+          plugins: chartPlugins,
+          options: withCutover(commonChartOptions(entries, tooltip, {
             y: { ticks: { color: COLORS.tick, callback: v => `${Number(v.toPrecision(6))}${unit}` }, grid: { color: COLORS.grid } },
-          }),
+          })),
         });
       }
 
@@ -880,6 +996,7 @@
       // 6. Artifact / Binary Size
       mountChart('chart-size', {
         type: 'line',
+        plugins: chartPlugins,
         data: {
           labels,
           datasets: [
@@ -889,7 +1006,7 @@
               borderColor: COLORS.native,
               fill: false,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle(),
             },
             {
               label: 'Hosted fused Binary (MiB)',
@@ -898,7 +1015,7 @@
               backgroundColor: COLORS.emlfFill,
               fill: true,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle(),
             },
             {
               label: 'ghc -O2 Binary (MiB)',
@@ -906,40 +1023,39 @@
               borderColor: COLORS.ghc,
               fill: false,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle(),
             },
             {
               label: meta.hostedArtifactLabel,
               data: entries.map(meta.hostedArtifactRead),
               borderColor: COLORS.ll,
-              borderDash: [5, 4],
               fill: false,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle([5, 4]),
             },
             {
               label: meta.nativeArtifactLabel,
               data: entries.map(meta.nativeArtifactRead),
               borderColor: COLORS.nativeLl,
-              borderDash: [2, 3],
               fill: false,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle([2, 3]),
             },
           ],
         },
-        options: commonChartOptions(
+        options: withCutover(commonChartOptions(
           entries,
           e => meta.sizeExtraLines(e),
           {
             y: { ticks: { color: COLORS.tick, callback: v => `${v} MiB` }, grid: { color: COLORS.grid } },
           }
-        ),
+        )),
       });
 
       // 7. GHC RTS Allocated
       mountChart('chart-rts', {
         type: 'line',
+        plugins: chartPlugins,
         data: {
           labels,
           datasets: [
@@ -950,7 +1066,7 @@
               backgroundColor: COLORS.emlfFill,
               fill: true,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle(),
             },
             {
               label: 'ghc -O2 RTS Allocated (GiB)',
@@ -958,11 +1074,11 @@
               borderColor: COLORS.ghc,
               fill: false,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle(),
             },
           ],
         },
-        options: commonChartOptions(
+        options: withCutover(commonChartOptions(
           entries,
           (e) => {
             const r = e.metrics.rts_allocated;
@@ -975,12 +1091,13 @@
           {
             y: { ticks: { color: COLORS.tick, callback: v => `${v} GiB` }, grid: { color: COLORS.grid } },
           }
-        ),
+        )),
       });
 
       // 8. Native GC Lower Bound & GC Time
       mountChart('chart-bdwgc', {
         type: 'line',
+        plugins: chartPlugins,
         data: {
           labels,
           datasets: [
@@ -991,7 +1108,7 @@
               backgroundColor: COLORS.nativeFill,
               fill: true,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle(),
               yAxisID: 'y',
             },
             {
@@ -1000,22 +1117,21 @@
               borderColor: COLORS.gcComplete,
               fill: false,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle(),
               yAxisID: 'yTime',
             },
             {
               label: 'World-stopped Time (s)',
               data: entries.map(e => e.metrics.native?.gc?.world_stopped_seconds ?? null),
               borderColor: COLORS.gcStopped,
-              borderDash: [4, 4],
               fill: false,
               tension: 0.2,
-              pointRadius: ptRadius,
+              ...continuousStyle([4, 4]),
               yAxisID: 'yTime',
             },
           ],
         },
-        options: commonChartOptions(
+        options: withCutover(commonChartOptions(
           entries,
           (e) => {
             const gc = e.metrics.native?.gc;
@@ -1027,10 +1143,10 @@
             ];
           },
           {
-            y: { position: 'left', ticks: { color: COLORS.tick, callback: v => `≥${v} GiB` }, grid: { color: COLORS.grid } },
-            yTime: { position: 'right', ticks: { color: COLORS.gcComplete, callback: v => `${v}s` }, grid: { drawOnChartArea: false } },
+            y: { position: 'left', ticks: { color: COLORS.tick, callback: v => `≥${Number(v.toPrecision(6))} GiB` }, grid: { color: COLORS.grid } },
+            yTime: { position: 'right', ticks: { color: COLORS.gcComplete, callback: v => `${Number(v.toPrecision(6))}s` }, grid: { drawOnChartArea: false } },
           }
-        ),
+        )),
       });
     }
 
@@ -1058,7 +1174,7 @@
             <td><a class="sha-link" href="${commitUrl}" target="_blank" rel="noopener">${escapeHtml(e.commit_short)}</a></td>
             <td class="msg-cell" title="${escapeHtml(e.commit_message)}">${escapeHtml(e.commit_message || '—')}</td>
             <td>${escapeHtml(fmtDateShort(e.commit_date || e.timestamp_utc))}</td>
-            <td>${triggerBadge(e.trigger)}</td>
+            <td>${backendBadge(e._backend)} ${triggerBadge(e.trigger)}</td>
             ${wallCells}
             <td>${fmtNum(m.peak_rss.emlf_mib, 0)} / ${natRssCell} / ${fmtNum(m.peak_rss.ghc_mib, 0)} MiB</td>
             <td>${fmtNum(m.artifact_size.emlf_binary_mib, 2)} / ${natBinCell} / ${fmtNum(m.artifact_size.ghc_binary_mib, 2)} MiB</td>
@@ -1078,22 +1194,41 @@
       }
     }
 
-    function setCombinedChrome(isCombined) {
+    function setModeChrome(mode) {
+      const isCombined = mode === 'combined';
+      const isContinuous = mode === 'continuous';
       const filterGroup = document.getElementById('combined-filter-group');
       if (filterGroup) filterGroup.style.display = isCombined ? 'inline-flex' : 'none';
       const secondaryLink = document.getElementById('data-json-link-secondary');
-      if (secondaryLink) secondaryLink.style.display = isCombined ? 'inline' : 'none';
-      setChartHeaders(isCombined ? CHART_HEADERS_COMBINED : CHART_HEADERS_SINGLE);
+      if (secondaryLink) secondaryLink.style.display = (isCombined || isContinuous) ? 'inline' : 'none';
+      setChartHeaders(
+        isCombined
+          ? CHART_HEADERS_COMBINED
+          : (isContinuous ? CHART_HEADERS_CONTINUOUS : CHART_HEADERS_SINGLE)
+      );
       const tableTitle = document.getElementById('table-title');
       const tableSubtitle = document.getElementById('table-subtitle');
       const thead = document.getElementById('runs-thead');
-      if (tableTitle) tableTitle.textContent = isCombined ? '对比记录（按提交对齐）' : '最近运行记录';
+      if (tableTitle) {
+        tableTitle.textContent = isCombined
+          ? '对比记录（按提交对齐）'
+          : (isContinuous ? '连续趋势记录（切换后采用 mlf-ncg）' : '最近运行记录');
+      }
       if (tableSubtitle) {
         tableSubtitle.textContent = isCombined
           ? '两组数据来自独立 CI run；归一化比 = (NCG/GHC) ÷ (LLVM/GHC)，低于 1× 表示 mlf-ncg 更快。'
-          : 'B 为 Hosted fused，C 为 Native split。括号内为相对 GHC 耗时比。';
+          : (isContinuous
+            ? '同一提交优先使用 mlf-ncg，切换前沿用历史 LLVM；B 为 Hosted fused，C 为 Native split。'
+            : 'B 为 Hosted fused，C 为 Native split。括号内为相对 GHC 耗时比。');
       }
       if (thead) thead.innerHTML = isCombined ? TABLE_HEAD_COMBINED : TABLE_HEAD_SINGLE;
+    }
+
+    function buildContinuousEntries(llvmEntries, ncgEntries) {
+      const merged = mergeEntries(llvmEntries, ncgEntries);
+      return merged.map(row => (row.ncg
+        ? { ...row.ncg, _backend: 'mlf-ncg' }
+        : { ...row.llvm, _backend: 'llvm' }));
     }
 
     function mergeEntries(llvmEntries, ncgEntries) {
@@ -1453,6 +1588,20 @@
         renderCombinedTable(slice);
         return;
       }
+      if (STATE.series === 'continuous') {
+        const all = STATE.allEntries;
+        if (!all.length) return;
+        const slice = STATE.range === 'all' ? all : all.slice(-Number(STATE.range));
+        const llvmCount = all.filter(e => e._backend === 'llvm').length;
+        const ncgCount = all.filter(e => e._backend === 'mlf-ncg').length;
+        const firstNcg = all.find(e => e._backend === 'mlf-ncg');
+        document.getElementById('range-summary').textContent =
+          `共 ${all.length} 次记录（历史 LLVM ${llvmCount} 次 + mlf-ncg ${ncgCount} 次）· 当前展示 ${slice.length} 次` +
+          (firstNcg ? `（切换点 ${firstNcg.commit_short}）` : '');
+        renderCharts(slice);
+        renderTable(slice);
+        return;
+      }
       if (!STATE.allEntries.length) return;
       const all = STATE.allEntries;
       const slice = STATE.range === 'all' ? all : all.slice(-Number(STATE.range));
@@ -1506,10 +1655,7 @@
       empty.textContent = message;
     }
 
-    async function loadCombined(token) {
-      const empty = document.getElementById('empty-state');
-      const dashboard = document.getElementById('dashboard');
-      const metaUpdated = document.getElementById('meta-updated');
+    async function fetchPairedData(token, empty, metaUpdated, mode) {
       const jsonLink = document.getElementById('data-json-link');
       const secondaryLink = document.getElementById('data-json-link-secondary');
       if (jsonLink) {
@@ -1520,7 +1666,7 @@
         secondaryLink.href = SERIES_META['mlf-ncg'].dataUrl;
         secondaryLink.textContent = SERIES_META['mlf-ncg'].linkText;
       }
-      setCombinedChrome(true);
+      setModeChrome(mode);
 
       let activeLabel = 'docs/data/history.json + docs/data/history-ncg.json';
       try {
@@ -1528,7 +1674,7 @@
           fetch(SERIES_META.llvm.dataUrl, { cache: 'no-cache' }),
           fetch(SERIES_META['mlf-ncg'].dataUrl, { cache: 'no-cache' }),
         ]);
-        if (token !== STATE.loadToken) return;
+        if (token !== STATE.loadToken) return null;
         if (!llvmRes.ok) {
           activeLabel = SERIES_META.llvm.dataLabel;
           throw new Error(`HTTP ${llvmRes.status}`);
@@ -1537,15 +1683,17 @@
           STATE.loading = false;
           metaUpdated.textContent = '尚无 mlf-ncg 基准记录';
           empty.style.display = 'block';
-          empty.innerHTML = '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法生成合并对比。请先查看 <code>LLVM (历史基线)</code>。';
-          return;
+          empty.innerHTML = mode === 'continuous'
+            ? '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法拼接连续趋势。请先查看 <code>LLVM (历史基线)</code>。'
+            : '当前还没有 <code>mlf-ncg</code> 基准记录，暂时无法生成合并对比。请先查看 <code>LLVM (历史基线)</code>。';
+          return null;
         }
         if (!ncgRes.ok) {
           activeLabel = SERIES_META['mlf-ncg'].dataLabel;
           throw new Error(`HTTP ${ncgRes.status}`);
         }
         const [llvmData, ncgData] = await Promise.all([llvmRes.json(), ncgRes.json()]);
-        if (token !== STATE.loadToken) return;
+        if (token !== STATE.loadToken) return null;
         if (ncgData.schema !== 'mlf-perf-history-ncg-v1' || ncgData.backend !== 'mlf-ncg') {
           activeLabel = SERIES_META['mlf-ncg'].dataLabel;
           throw new Error('invalid mlf-ncg history schema');
@@ -1554,41 +1702,79 @@
         const ncgEntries = Array.isArray(ncgData.entries) ? ncgData.entries : [];
         if (!llvmEntries.length || !ncgEntries.length) {
           STATE.loading = false;
-          metaUpdated.textContent = '数据不足，暂无法合并对比';
+          metaUpdated.textContent = mode === 'continuous' ? '数据不足，暂无法拼接连续趋势' : '数据不足，暂无法合并对比';
           empty.style.display = 'block';
-          empty.innerHTML = '合并对比需要 <code>LLVM</code> 和 <code>mlf-ncg</code> 两组数据均至少有 1 条记录。';
-          return;
+          empty.innerHTML = mode === 'continuous'
+            ? '连续趋势需要 <code>LLVM</code> 和 <code>mlf-ncg</code> 两组数据均至少有 1 条记录。'
+            : '合并对比需要 <code>LLVM</code> 和 <code>mlf-ncg</code> 两组数据均至少有 1 条记录。';
+          return null;
         }
-
-        const merged = mergeEntries(llvmEntries, ncgEntries);
-        const commonCount = merged.filter(r => r.llvm && r.ncg).length;
-        const latestDate = [llvmData.updated_at, ncgData.updated_at].filter(Boolean).sort().slice(-1)[0];
-        metaUpdated.textContent =
-          (latestDate ? `最近更新：${fmtDateShort(latestDate)} UTC` : '已加载两组数据') +
-          ` · LLVM ${llvmEntries.length} 条 / NCG ${ncgEntries.length} 条 / 共同 ${commonCount} 条`;
-
-        empty.style.display = 'none';
-        STATE.loading = false;
-        STATE.allEntries = [];
-        STATE.combinedEntries = merged;
-        if (commonCount === 0 && STATE.overlapOnly) {
-          STATE.overlapOnly = false;
-          document.querySelectorAll('.overlap-btn').forEach(b => {
-            b.classList?.toggle?.('active', b.dataset?.overlap === 'union');
-          });
-        }
-        dashboard.style.display = 'block';
-        renderCombinedKPIs(merged);
-        applyRange();
+        return { llvmData, ncgData, llvmEntries, ncgEntries };
       } catch (err) {
-        if (token !== STATE.loadToken) return;
-        clearDashboardError(empty, dashboard, metaUpdated, `加载 ${activeLabel} 失败：${err.message}`);
+        if (token !== STATE.loadToken) return null;
+        clearDashboardError(empty, document.getElementById('dashboard'), metaUpdated, `加载 ${activeLabel} 失败：${err.message}`);
+        return null;
       }
     }
 
+    async function loadCombined(token) {
+      const empty = document.getElementById('empty-state');
+      const dashboard = document.getElementById('dashboard');
+      const metaUpdated = document.getElementById('meta-updated');
+      const payload = await fetchPairedData(token, empty, metaUpdated, 'combined');
+      if (!payload) return;
+      const { llvmData, ncgData, llvmEntries, ncgEntries } = payload;
+
+      const merged = mergeEntries(llvmEntries, ncgEntries);
+      const commonCount = merged.filter(r => r.llvm && r.ncg).length;
+      const latestDate = [llvmData.updated_at, ncgData.updated_at].filter(Boolean).sort().slice(-1)[0];
+      metaUpdated.textContent =
+        (latestDate ? `最近更新：${fmtDateShort(latestDate)} UTC` : '已加载两组数据') +
+        ` · LLVM ${llvmEntries.length} 条 / NCG ${ncgEntries.length} 条 / 共同 ${commonCount} 条`;
+
+      empty.style.display = 'none';
+      STATE.loading = false;
+      STATE.allEntries = [];
+      STATE.combinedEntries = merged;
+      if (commonCount === 0 && STATE.overlapOnly) {
+        STATE.overlapOnly = false;
+        document.querySelectorAll('.overlap-btn').forEach(b => {
+          b.classList?.toggle?.('active', b.dataset?.overlap === 'union');
+        });
+      }
+      dashboard.style.display = 'block';
+      renderCombinedKPIs(merged);
+      applyRange();
+    }
+
+    async function loadContinuous(token) {
+      const empty = document.getElementById('empty-state');
+      const dashboard = document.getElementById('dashboard');
+      const metaUpdated = document.getElementById('meta-updated');
+      const payload = await fetchPairedData(token, empty, metaUpdated, 'continuous');
+      if (!payload) return;
+      const { llvmData, ncgData, llvmEntries, ncgEntries } = payload;
+
+      const stitched = buildContinuousEntries(llvmEntries, ncgEntries);
+      const llvmCount = stitched.filter(e => e._backend === 'llvm').length;
+      const ncgCount = stitched.filter(e => e._backend === 'mlf-ncg').length;
+      const latestDate = [llvmData.updated_at, ncgData.updated_at].filter(Boolean).sort().slice(-1)[0];
+      metaUpdated.textContent =
+        (latestDate ? `最近更新：${fmtDateShort(latestDate)} UTC` : '已加载两组数据') +
+        ` · 连续序列 ${stitched.length} 条（LLVM ${llvmCount} / mlf-ncg ${ncgCount}）`;
+
+      empty.style.display = 'none';
+      STATE.loading = false;
+      STATE.combinedEntries = [];
+      STATE.allEntries = stitched;
+      dashboard.style.display = 'block';
+      renderKPIs(stitched);
+      applyRange();
+    }
+
     async function loadSeries(seriesKey) {
-      const key = seriesKey === 'combined'
-        ? 'combined'
+      const key = (seriesKey === 'combined' || seriesKey === 'continuous')
+        ? seriesKey
         : (Object.prototype.hasOwnProperty.call(SERIES_META, seriesKey) ? seriesKey : 'llvm');
       const token = ++STATE.loadToken;
       STATE.series = key;
@@ -1610,6 +1796,9 @@
       if (key === 'combined') {
         return loadCombined(token);
       }
+      if (key === 'continuous') {
+        return loadContinuous(token);
+      }
 
       const meta = SERIES_META[key];
       const jsonLink = document.getElementById('data-json-link');
@@ -1617,7 +1806,7 @@
         jsonLink.href = meta.dataUrl;
         jsonLink.textContent = meta.linkText;
       }
-      setCombinedChrome(false);
+      setModeChrome(key);
 
       try {
         const res = await fetch(meta.dataUrl, { cache: 'no-cache' });
