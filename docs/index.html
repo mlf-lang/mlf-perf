@@ -1059,6 +1059,18 @@
           </div>
           <div class="chart-wrap compact"><canvas id="chart-bdwgc"></canvas></div>
         </div>
+
+        <div class="chart-card full-span" id="cross-seed-panel" data-chart-card="chart-cross-seed" style="display:none;">
+          <div class="chart-header clickable" data-open-chart="chart-cross-seed">
+            <h3 class="chart-title" id="chart-title-cross-seed">9. 同轮代码质量对决：NCG-seed vs LLVM-seed</h3>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-cross-seed">固定 output=mlf-ncg（无 Clang 稀释）· 低于 1× 表示 mlf-ncg 编出的 emlf 更快</span>
+              <span class="chart-unit" id="cross-seed-summary"></span>
+              <button class="chart-expand-btn" type="button" data-open-chart="chart-cross-seed" aria-label="展开同轮代码质量对决详图">↗ 详图</button>
+            </div>
+          </div>
+          <div class="chart-wrap compact"><canvas id="chart-cross-seed"></canvas></div>
+        </div>
       </section>
 
       <div class="section-eyebrow"><span>03 / 运行记录</span><span class="line"></span></div>
@@ -2498,6 +2510,87 @@
       }
     }
 
+    function renderCrossSeedPanel(rows) {
+      const panel = document.getElementById('cross-seed-panel');
+      const summary = document.getElementById('cross-seed-summary');
+      const source = STATE.series === 'combined' ? rows.map(r => r.ncg).filter(Boolean) : rows;
+      const hasAny = source.some(e => e?.metrics?.cross_seed_llvm?.ratios);
+      if (!hasAny || STATE.series === 'llvm') {
+        if (panel) panel.style.display = 'none';
+        if (STATE.charts['chart-cross-seed']) {
+          STATE.charts['chart-cross-seed'].destroy?.();
+          delete STATE.charts['chart-cross-seed'];
+          delete STATE.chartConfigs['chart-cross-seed'];
+        }
+        return;
+      }
+      if (panel) panel.style.display = 'block';
+      const c = palette();
+      const labels = rows.map(r => r.commit_short);
+      const readEntry = r => (STATE.series === 'combined' ? r.ncg : r);
+      const ptRadius = rows.length <= 18 ? 2.8 : (rows.length <= 45 ? 1.8 : 0);
+      const latestWithCross = [...source].reverse().find(e => e?.metrics?.cross_seed_llvm?.ratios);
+      if (summary && latestWithCross) {
+        const cr = latestWithCross.metrics.cross_seed_llvm.ratios;
+        summary.textContent = `最新 ${latestWithCross.commit_short}: Fused ${fmtNum(cr.fused_ncg_seed_over_llvm_seed, 3, '×')} / Split ${fmtNum(cr.split_ncg_seed_over_llvm_seed, 3, '×')}`;
+      }
+      mountChart('chart-cross-seed', {
+        type: 'line',
+        plugins: [crosshairPlugin],
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Native fused (NCG-seed / LLVM-seed)',
+              data: rows.map(r => readEntry(r)?.metrics?.cross_seed_llvm?.ratios?.fused_ncg_seed_over_llvm_seed ?? null),
+              borderColor: c.nativeFused,
+              backgroundColor: c.nativeFused,
+              borderWidth: 1.9,
+              pointRadius: ptRadius,
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+            },
+            {
+              label: 'Native split (NCG-seed / LLVM-seed)',
+              data: rows.map(r => readEntry(r)?.metrics?.cross_seed_llvm?.ratios?.split_ncg_seed_over_llvm_seed ?? null),
+              borderColor: c.native,
+              backgroundColor: c.native,
+              borderWidth: 1.9,
+              pointRadius: ptRadius,
+              pointHoverRadius: 4.5,
+              tension: 0.2,
+              fill: false,
+            },
+            {
+              label: '1.0× 基线（持平）',
+              data: rows.map(() => 1),
+              borderColor: c.baseline,
+              backgroundColor: c.baseline,
+              borderDash: [4, 4],
+              borderWidth: 1.1,
+              pointRadius: 0,
+              fill: false,
+            },
+          ],
+        },
+        options: commonChartOptions(rows, r => {
+          const e = readEntry(r);
+          const cs = e?.metrics?.cross_seed_llvm;
+          if (!cs) return ['同轮 LLVM-seed 对照: 无数据'];
+          const nF = e.metrics.matrix?.lanes?.native_fused;
+          const nS = e.metrics.matrix?.lanes?.native_split;
+          const lF = cs.lanes?.native_fused;
+          const lS = cs.lanes?.native_split;
+          return [
+            `Fused 原始: NCG-seed ${fmtNum(nF?.wall_s, 1, 's')} vs LLVM-seed ${fmtNum(lF?.wall_s, 1, 's')}`,
+            `Split 原始: NCG-seed ${fmtNum(nS?.wall_s, 1, 's')} vs LLVM-seed ${fmtNum(lS?.wall_s, 1, 's')}`,
+            `Fused RSS:  NCG-seed ${fmtNum(nF?.peak_rss_mib, 0)} vs LLVM-seed ${fmtNum(lF?.peak_rss_mib, 0)} MiB`,
+          ];
+        }, { y: yAxisConfig('×', { suggestedMax: 1.05 }) }),
+      });
+    }
+
     function applyRange() {
       if (STATE.loading) return;
       if (STATE.series === 'combined') {
@@ -2514,6 +2607,7 @@
           (latestCommon ? `（最新共同 ${latestCommon.commit_short}）` : '');
         renderCombinedKPIs(all);
         renderCombinedCharts(slice);
+        renderCrossSeedPanel(slice);
         renderCombinedTable(slice);
         return;
       }
@@ -2530,6 +2624,7 @@
           (firstNcg ? `（切换点 ${firstNcg.commit_short}）` : '');
         renderKPIs(all);
         renderCharts(slice);
+        renderCrossSeedPanel(slice);
         renderTable(slice);
         return;
       }
@@ -2543,6 +2638,7 @@
         `共 ${all.length} 次记录（四条 MLF 路径齐全 ${completeCount} 次）· 当前展示 ${slice.length} 次（最新 ${all[all.length - 1].commit_short}）`;
       renderKPIs(all);
       renderCharts(slice);
+      renderCrossSeedPanel(slice);
       renderTable(slice);
     }
 
@@ -2916,6 +3012,11 @@
         how: ['左轴青色线越低通常意味着临时分配越少；右轴橙/红线表示完整 GC 与 World-stopped 停顿耗时。', '可用于观察运行时 GC 优化对停顿与内存周转的实际收益。'],
         note: '<strong>重要口径</strong>：分配量是在 GC collection 边界采集的<strong>下界（≥）</strong>，不能直接和 GHC RTS 累计分配量横比。',
       }),
+      'chart-cross-seed': () => ({
+        what: '<strong>同一台 CI runner、同一轮内</strong>，固定 <code>output_backend = mlf-ncg</code>（零 Clang 稀释），比较 <code>mlf-ncg</code> 编出的 <code>emlf</code> 与 <code>LLVM + Clang -O2</code> 编出的 <code>emlf</code> 编译同一份 Frozen 108 模块的耗时比。',
+        how: ['<strong>低于 <code>1.0×</code> 表示 <code>mlf-ncg</code> 生成的代码跑得比 <code>LLVM + Clang -O2</code> 更快</strong>。', '彻底排除了跨 run runner 噪音与后端输出方式差异，是纯运行时代码质量的终极尺子。'],
+        note: '仅在启用 <code>--compare-llvm-seed</code> 的新 <code>mlf-ncg</code> 记录上出现，旧记录保持显式断档。',
+      }),
     };
 
     function medianOf(nums) {
@@ -3010,6 +3111,10 @@
     function buildChartStats(chartId) {
       const rows = STATE.visibleRows;
       if (!rows.length) return [];
+      if (chartId === 'chart-cross-seed') {
+        const read = r => (STATE.series === 'combined' ? r.ncg : r)?.metrics?.cross_seed_llvm?.ratios?.fused_ncg_seed_over_llvm_seed;
+        return seriesStats(rows, read, '×', 3, true);
+      }
       if (STATE.series === 'combined') {
         if (chartId === 'chart-wall') return seriesStats(rows, r => (r.ncg ? lane(r.ncg, 'hosted_fused').ratio_over_ghc_wall : null), '×', 3, true);
         if (chartId === 'chart-ratio') return seriesStats(rows, r => ncgOverLlvmNorm(r, 'hosted_fused'), '×', 3, true);
@@ -3065,12 +3170,13 @@
       STATE.modal.kind = 'chart';
       STATE.modal.id = chartId;
 
-      const idx = CHART_ORDER.indexOf(chartId);
+      const availableCharts = STATE.chartConfigs['chart-cross-seed'] ? [...CHART_ORDER, 'chart-cross-seed'] : CHART_ORDER;
+      const idx = availableCharts.indexOf(chartId);
       const shortKey = chartId.replace('chart-', '');
       const titleEl = document.getElementById(`chart-title-${shortKey}`);
       const unitEl = document.getElementById(`chart-unit-${shortKey}`);
       const modeName = { continuous: '连续趋势', combined: '合并对比', 'mlf-ncg': 'mlf-ncg', llvm: 'LLVM' }[STATE.series] || STATE.series;
-      document.getElementById('modal-eyebrow').textContent = `图表详图 · ${modeName} · ${idx + 1} / ${CHART_ORDER.length}`;
+      document.getElementById('modal-eyebrow').textContent = `图表详图 · ${modeName} · ${idx + 1} / ${availableCharts.length}`;
       document.getElementById('modal-title').textContent = titleEl?.textContent || chartId;
       document.getElementById('modal-subtitle').textContent = unitEl?.textContent || '';
 
@@ -3225,8 +3331,9 @@
     function stepModal(delta) {
       if (!STATE.modal.kind) return;
       if (STATE.modal.kind === 'chart') {
-        const idx = CHART_ORDER.indexOf(STATE.modal.id);
-        const next = CHART_ORDER[(idx + delta + CHART_ORDER.length) % CHART_ORDER.length];
+        const available = STATE.chartConfigs['chart-cross-seed'] ? [...CHART_ORDER, 'chart-cross-seed'] : CHART_ORDER;
+        const idx = available.indexOf(STATE.modal.id);
+        const next = available[(idx + delta + available.length) % available.length];
         openChartModal(next);
       } else {
         const order = STATE.series === 'combined'
