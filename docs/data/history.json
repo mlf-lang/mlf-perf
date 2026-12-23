@@ -1,9 +1,9 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-23T18:18:17.180238+00:00",
+  "updated_at": "2026-12-23T23:36:46.699497+00:00",
   "count": 294,
-  "skipped_count": 11,
+  "skipped_count": 12,
   "entries": [
     {
       "commit_sha": "bc01a8baf2036de56427badb67e0a024e17dc7ac",
