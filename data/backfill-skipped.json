@@ -11,6 +11,12 @@
     "timestamp_utc": "2026-12-20T22:52:45.423556+00:00",
     "trigger": "schedule"
   },
+  "2a552e454fc3baae08bc3835eb0e0b66830ff42b": {
+    "reason": "GHC O2 producer build.py failed on 2a552e454fc3baae08bc3835eb0e0b66830ff42b",
+    "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/51650625827",
+    "timestamp_utc": "2026-12-24T19:19:59.960930+00:00",
+    "trigger": "schedule"
+  },
   "2a7bf58ba5502e383f142c9ea61a8272e43cf83f": {
     "reason": "GHC O2 producer build.py failed on 2a7bf58ba5502e383f142c9ea61a8272e43cf83f",
     "run_url": "https://github.com/mlf-lang/mlf-perf/actions/runs/50519726973",
