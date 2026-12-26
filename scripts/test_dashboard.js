@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const docs = path.resolve(__dirname, '../docs');
 const html = fs.readFileSync(path.join(docs, 'index.html'), 'utf8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const script = fs.readFileSync(path.join(docs, 'benchmarks-game.js'), 'utf8') + '\n' + html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const legacy = require(path.join(docs, 'data/history.json')).entries
   .find(row => row.metrics.native && !row.metrics.matrix);
 const newer = structuredClone(legacy);
@@ -44,8 +44,8 @@ const makeButtons = (items, initial) => items.map(value => {
     click: () => handlers.click(),
   };
 });
-const seriesButtons = makeButtons(['continuous', 'combined', 'mlf-ncg', 'llvm'], 'continuous');
-const [btnContinuous, btnCombined, btnNcg, btnLlvm] = seriesButtons;
+const seriesButtons = makeButtons(['continuous', 'combined', 'mlf-ncg', 'llvm', 'game'], 'continuous');
+const [btnContinuous, btnCombined, btnNcg, btnLlvm, btnGame] = seriesButtons;
 const rangeButtons = makeButtons(['20', '50', 'all'], '20');
 const overlapButtons = makeButtons(['common', 'union'], 'common');
 const langButtons = makeButtons(['zh', 'en'], 'zh');
@@ -53,6 +53,7 @@ const [btnLangZh, btnLangEn] = langButtons;
 let fetchImpl = async url => mockResponses[url];
 let failNextChart = false;
 const context = {
+  queueMicrotask,
   document: {
     documentElement: { lang: 'zh-CN' },
     querySelectorAll: sel => {
@@ -580,7 +581,63 @@ ready.then(async () => {
   assert.equal(btnContinuous.textContent, '连续趋势');
   assert.equal(elements.get('chart-title-cross-seed-wall').textContent, '10. 同轮不同 seed 绝对耗时');
 
-  console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, combined view, continuous trend view, and zh/en i18n.');
+  // The Game suite owns its data, run selection, chart navigation, and evidence links.
+  const gameUrl = './data/benchmarks-game.json';
+  const game = require(path.join(docs, 'data/benchmarks-game.json'));
+  const reference = game.entries.find(e => e.run_id === 51924958583);
+  const previous = game.entries.find(e => e.run_id === 51869314489);
+  const fixture = { ...game, entries: [game.entries[0], previous, reference] };
+  mockResponses[gameUrl] = { ok: true, status: 200, json: async () => fixture };
+  btnGame.click();
+  await flush();
+  assert.equal(elements.get('game-panel').style.display, 'block');
+  assert.equal(elements.get('dashboard').style.display, 'none');
+  assert.equal(elements.get('frozen-controls').style.display, 'none');
+  assert.equal(elements.get('data-json-link').href, gameUrl);
+  assert.equal(elements.get('data-json-link-secondary').style.display, 'none');
+  assert.match(elements.get('suite-spec').textContent, /macOS arm64/);
+  assert.match(elements.get('game-kpi-runtime').innerHTML, /1\.239×/);
+  assert.match(elements.get('game-kpi-compilation').innerHTML, /1\.784×/);
+  assert.match(elements.get('game-kpi-gates').innerHTML, /20\/20/);
+  assert.match(elements.get('game-source').innerHTML, /51924958583/);
+  assert.match(elements.get('game-tbody').innerHTML, /84\.59 \/ 5\.28/);
+  assert.equal(charts['chart-game-runtime'].data.datasets[0].data.length, 10);
+  assert.equal(charts['chart-game-runtime'].data.datasets[0].data[0], 0.638941102223);
+  assert.equal(charts['chart-game-runtime'].options.scales.x.suggestedMax, 2);
+  assert.equal(charts['chart-game-compilation'].options.scales.x.suggestedMax, 3);
+  const segment = charts['chart-game-trend'].data.datasets[0].segment;
+  assert.equal(segment.borderColor({ p0DataIndex: 0, p1DataIndex: 1 }), 'transparent');
+  assert.equal(segment.borderColor({ p0DataIndex: 1, p1DataIndex: 2 }), undefined);
+  const workload = elements.get('game-workload');
+  workload.value = 'regex-redux';
+  workload.onchange();
+  assert.equal(charts['chart-game-trend'].data.datasets[1].data[2], 2.937559987203);
+  charts['chart-game-trend'].options.onClick({}, [{ index: 1 }]);
+  await flush();
+  assert.match(elements.get('game-kpi-gates').innerHTML, /18\/20/);
+  assert.equal((elements.get('game-tbody').innerHTML.match(/game-fail/g) || []).length, 2);
+  btnLangEn.click();
+  assert.equal(workload.value, 'regex-redux');
+  assert.match(elements.get('chart-title-game-trend').textContent, /History · regex-redux/);
+  assert.match(elements.get('chart-unit-game-runtime').textContent, /9\/10 passed/);
+  context.openChartModal('chart-game-compilation');
+  assert.match(elements.get('modal-title').textContent, /Compilation ratio/);
+  context.stepModal(1);
+  assert.match(elements.get('modal-title').textContent, /History/);
+  context.closeModal();
+  btnContinuous.click();
+  await flush();
+  assert.equal(elements.get('game-panel').style.display, 'none');
+  assert.equal(elements.get('game-run').style.display, 'none');
+  assert.equal(elements.get('dashboard').style.display, 'block');
+  assert.match(elements.get('suite-spec').textContent, /Frozen 108/);
+  mockResponses[gameUrl].json = async () => ({ ...game, limits: { runtime: 5, compilation: 3 } });
+  btnGame.click();
+  await flush();
+  assert.equal(elements.get('game-panel').style.display, 'none');
+  assert.match(elements.get('empty-state').textContent, /invalid Benchmarks Game protocol/);
+
+  console.log('Dashboard preserves legacy series, gaps, loading guards, isolated mlf-ncg toggle, combined view, continuous trend view, Benchmarks Game, and zh/en i18n.');
 }).catch(err => {
   console.error(err);
   process.exit(1);

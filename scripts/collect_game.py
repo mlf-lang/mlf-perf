@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -153,7 +154,7 @@ def fetch(path, token, span=None):
                 data = response.read(end - lo)
                 require(len(data) == end - lo, "truncated artifact range")
                 return data
-        except OSError:
+        except (OSError, http.client.HTTPException):
             if attempt == 2:
                 raise
             time.sleep(2 ** attempt)

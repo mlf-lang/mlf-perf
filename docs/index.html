@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MLF Perf — Frozen Build Benchmarks</title>
+  <title>MLF Perf — Frozen Build &amp; Benchmarks Game</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     :root,
@@ -927,6 +927,35 @@
       .search-input { width: 100%; }
       .control-bar { align-items: flex-start; }
     }
+    .control-bar > .range-group, .header-links { flex-wrap: wrap; }
+    .game-select {
+      max-width: 100%;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 7px 8px;
+      font: 0.76rem var(--mono);
+      cursor: pointer;
+    }
+    #game-panel .range-summary-bar { flex-wrap: wrap; color: var(--text-2); }
+    #game-source { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    #game-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 12px; }
+    #game-kpis button { color: var(--text); text-align: left; font: inherit; }
+    #game-kpis .kpi-main { width: 100%; }
+    #game-kpis .kpi-sub, #game-panel .chart-unit { color: var(--text-2); }
+    #game-panel td, #game-panel th { text-align: right; font-family: var(--mono); }
+    #game-panel th { color: var(--text-2); text-transform: none; }
+    #game-panel tr > :first-child { text-align: left; position: sticky; left: 0; background: var(--surface-2); }
+    #game-panel tbody tr > :first-child { background: var(--surface); }
+    #game-panel td:nth-child(2) { color: var(--text-2); }
+    #game-panel td.game-fail { color: var(--bad); }
+    @media (max-width: 720px) {
+      #game-kpis { grid-template-columns: 1fr; gap: 8px; }
+      #game-kpis button { padding: 10px 14px; }
+      #game-panel .chart-card { padding: 12px 10px; }
+      #game-panel th, #game-panel td { padding: 8px; }
+    }
   </style>
 </head>
 <body>
@@ -943,7 +972,7 @@
         <div class="brand-copy">
           <div class="brand-title-row">
             <h1>MLF Perf</h1>
-            <span class="spec-pill">Frozen 108 · ubuntu-24.04 · 1 vCPU</span>
+            <span class="spec-pill" id="suite-spec">Frozen 108 · ubuntu-24.04 · 1 vCPU</span>
           </div>
           <div class="meta-updated" id="meta-updated">正在加载基准数据…</div>
         </div>
@@ -972,13 +1001,15 @@
     </header>
 
     <div class="control-bar">
-      <div class="range-group" role="group" aria-label="后端曲线切换">
+      <div class="range-group" role="group" aria-label="基准视图 / Benchmark view">
         <button class="range-btn series-btn active" data-series="continuous">连续趋势</button>
         <button class="range-btn series-btn" data-series="combined">合并对比</button>
         <button class="range-btn series-btn" data-series="mlf-ncg">mlf-ncg (Direct Native)</button>
         <button class="range-btn series-btn" data-series="llvm">LLVM (历史基线)</button>
+        <button class="range-btn series-btn" data-series="game">Benchmarks Game · MLF / C</button>
       </div>
-      <div class="toolbar-controls">
+      <select class="game-select" id="game-run" style="display:none;"></select>
+      <div class="toolbar-controls" id="frozen-controls">
         <div class="range-group" id="combined-filter-group" role="group" aria-label="提交对齐过滤" style="display:none;">
           <button class="range-btn overlap-btn active" data-overlap="common">仅共同提交</button>
           <button class="range-btn overlap-btn" data-overlap="union">全部并集</button>
@@ -993,6 +1024,66 @@
     </div>
 
     <div id="empty-state" class="empty-state" style="display:none;"></div>
+
+    <main id="game-panel" style="display:none;">
+      <div class="range-summary-bar">
+        <span id="game-caption"></span>
+        <span id="game-source"></span>
+      </div>
+      <section class="kpi-grid" id="game-kpis">
+        <button type="button" class="kpi-card clickable" id="game-kpi-runtime" data-open-chart="chart-game-runtime"></button>
+        <button type="button" class="kpi-card clickable" id="game-kpi-compilation" data-open-chart="chart-game-compilation"></button>
+        <button type="button" class="kpi-card clickable" id="game-kpi-gates" data-open-chart="chart-game-trend"></button>
+      </section>
+      <section class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-header clickable" data-open-chart="chart-game-runtime">
+            <h3 class="chart-title" id="chart-title-game-runtime"></h3>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-game-runtime"></span>
+              <button type="button" class="chart-expand-btn">↗ 详图</button>
+            </div>
+          </div>
+          <div class="chart-wrap hero"><canvas id="chart-game-runtime"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header clickable" data-open-chart="chart-game-compilation">
+            <h3 class="chart-title" id="chart-title-game-compilation"></h3>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-game-compilation"></span>
+              <button type="button" class="chart-expand-btn">↗ 详图</button>
+            </div>
+          </div>
+          <div class="chart-wrap hero"><canvas id="chart-game-compilation"></canvas></div>
+        </div>
+        <div class="chart-card full-span">
+          <div class="chart-header">
+            <h3 class="chart-title" id="chart-title-game-trend"></h3>
+            <div class="chart-header-meta">
+              <span class="chart-unit" id="chart-unit-game-trend"></span>
+              <select class="game-select" id="game-workload"></select>
+              <button type="button" class="chart-expand-btn" data-open-chart="chart-game-trend">↗ 详图</button>
+            </div>
+          </div>
+          <div class="chart-wrap compact"><canvas id="chart-game-trend"></canvas></div>
+        </div>
+      </section>
+      <section class="table-card">
+        <div class="table-header">
+          <div class="table-title-block">
+            <h2 id="game-table-title"></h2>
+            <span class="chart-unit" id="game-table-note"></span>
+          </div>
+          <a class="mono-link" id="game-method" target="_blank" rel="noopener"></a>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead id="game-thead"></thead>
+            <tbody id="game-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
 
     <div id="dashboard" style="display:none;">
       <div class="range-summary-bar">
@@ -1206,6 +1297,7 @@
     </div>
   </div>
 
+  <script src="./benchmarks-game.js"></script>
   <script>
     const STATE = {
       series: 'continuous',
@@ -1233,6 +1325,7 @@
       combined: tr('合并对比', 'Combined'),
       'mlf-ncg': 'mlf-ncg',
       llvm: 'LLVM',
+      game: 'Benchmarks Game',
     }[mode] || mode);
 
     const THEMES = {
@@ -1356,6 +1449,12 @@
     });
 
     const SERIES_META = {
+      game: {
+        dataUrl: './data/benchmarks-game.json',
+        linkText: 'benchmarks-game.json ↗',
+        dataLabel: 'docs/data/benchmarks-game.json',
+        emptyHtml: () => tr('暂无完整的 Benchmarks Game 数据。', 'No complete Benchmarks Game runs yet.'),
+      },
       llvm: {
         dataUrl: './data/history.json',
         linkText: 'history.json ↗',
@@ -2204,6 +2303,7 @@
       if (filterGroup) filterGroup.style.display = isCombined ? 'inline-flex' : 'none';
       const secondaryLink = document.getElementById('data-json-link-secondary');
       if (secondaryLink) secondaryLink.style.display = (isCombined || isContinuous) ? 'inline' : 'none';
+      if (mode === 'game') return;
       setChartHeaders({
         ...(isCombined
           ? getChartHeadersCombined()
@@ -3004,6 +3104,7 @@
 
     function applyRange() {
       if (STATE.loading) return;
+      if (STATE.series === 'game') return BenchmarksGame.render(STATE.allEntries);
       if (STATE.series === 'combined') {
         const all = STATE.combinedEntries;
         if (!all.length) return;
@@ -3269,6 +3370,10 @@
 
     document.querySelectorAll('.series-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (typeof history !== 'undefined' && (btn.dataset.series === 'game' || location.hash === '#benchmarks-game')) {
+          history.replaceState(null, '', location.pathname + location.search +
+            (btn.dataset.series === 'game' ? '#benchmarks-game' : ''));
+        }
         loadSeries(btn.dataset.series);
       });
     });
@@ -3451,6 +3556,14 @@
       const empty = document.getElementById('empty-state');
       const dashboard = document.getElementById('dashboard');
       const metaUpdated = document.getElementById('meta-updated');
+      const game = key === 'game';
+      const gamePanel = document.getElementById('game-panel');
+      document.getElementById('suite-spec').textContent = game
+        ? 'macOS arm64 · LLVM -O2 / Clang -O3' : 'Frozen 108 · ubuntu-24.04 · 1 vCPU';
+      document.getElementById('frozen-controls').style.display = game ? 'none' : 'flex';
+      document.getElementById('game-run').style.display = 'none';
+      gamePanel.style.display = 'none';
+      empty.style.display = 'none';
       destroyCharts();
       dashboard.style.display = 'none';
       STATE.lastMeta = { kind: 'loading' };
@@ -3488,11 +3601,16 @@
         if (key === 'mlf-ncg' && (data.schema !== 'mlf-perf-history-ncg-v1' || data.backend !== 'mlf-ncg')) {
           throw new Error('invalid mlf-ncg history schema');
         }
+        if (game && (data.schema !== 'mlf-perf-benchmarks-game-v1' || data.platform !== 'macos-arm64'
+            || data.workload_backend !== 'llvm' || data.runs !== 7
+            || data.limits?.runtime !== 2 || data.limits?.compilation !== 3)) {
+          throw new Error('invalid Benchmarks Game protocol');
+        }
         const entries = Array.isArray(data.entries) ? data.entries : [];
 
         STATE.lastMeta = {
           kind: 'single',
-          updatedAt: data.updated_at || null,
+          updatedAt: game ? entries.at(-1)?.created_at : data.updated_at || null,
           frozenShort: entries.length && entries[entries.length - 1].frozen_commit
             ? entries[entries.length - 1].frozen_commit.slice(0, 7)
             : null,
@@ -3510,10 +3628,19 @@
         empty.style.display = 'none';
         STATE.loading = false;
         STATE.allEntries = entries;
-        dashboard.style.display = 'block';
+        if (game) {
+          BenchmarksGame.init(entries);
+          gamePanel.style.display = 'block';
+        } else {
+          dashboard.style.display = 'block';
+        }
         applyRange();
       } catch (err) {
         if (token !== STATE.loadToken) return;
+        if (game) {
+          gamePanel.style.display = 'none';
+          document.getElementById('game-run').style.display = 'none';
+        }
         clearDashboardError(empty, dashboard, metaUpdated, tr(`加载 ${meta.dataLabel} 失败：${err.message}`, `Failed to load ${meta.dataLabel}: ${err.message}`));
       }
     }
@@ -3909,6 +4036,7 @@
     }
 
     function buildChartStats(chartId) {
+      if (STATE.series === 'game') return BenchmarksGame.stats();
       const rows = STATE.visibleRows;
       if (!rows.length) return [];
       if (chartId === 'chart-cross-seed') {
@@ -4043,6 +4171,7 @@
     }
 
     function availableChartIds() {
+      if (STATE.series === 'game') return Object.keys(STATE.chartConfigs);
       const out = [...CHART_ORDER];
       for (const extra of ['chart-cross-seed', 'chart-cross-seed-wall', 'chart-pinned-codegen-ratio', 'chart-pinned-codegen-wall']) {
         if (STATE.chartConfigs[extra]) out.push(extra);
@@ -4069,7 +4198,7 @@
       document.getElementById('modal-subtitle').textContent = unitEl?.textContent || '';
 
       renderModalStats(buildChartStats(chartId));
-      const explainFn = CHART_EXPLAIN[chartId];
+      const explainFn = STATE.series === 'game' ? BenchmarksGame.explain : CHART_EXPLAIN[chartId];
       renderModalExplain(explainFn ? explainFn(STATE.series) : { what: '—', how: '—', note: '—' });
 
       STATE.modal.chart?.destroy?.();
@@ -4286,7 +4415,13 @@
       else if (evt.key === 'ArrowRight') stepModal(1);
     });
 
-    loadSeries('continuous');
+    if (typeof window !== 'undefined') {
+      window.addEventListener('hashchange', () => {
+        if (location.hash === '#benchmarks-game') loadSeries('game');
+        else if (!location.hash && STATE.series === 'game') loadSeries('continuous');
+      });
+    }
+    loadSeries(typeof location !== 'undefined' && location.hash === '#benchmarks-game' ? 'game' : 'continuous');
   </script>
 </body>
 </html>
