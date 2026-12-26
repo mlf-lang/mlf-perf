@@ -5354,6 +5354,303 @@
           }
         }
       ]
+    },
+    {
+      "artifact_id": 17920402304,
+      "created_at": "2026-12-26T15:44:25Z",
+      "run_id": 51950391317,
+      "workflow": "platform-release.yml",
+      "commit": "d9f761d2e212b9fc319723db7574631617b3c814",
+      "results_sha256": "efbca39dfe92f7ddcbbc6aee4d92373fa6238289d3c5122d2c122dd11be5cf4b",
+      "candidate_backend": "mlf-ncg",
+      "runtime_mode": "precompiled-archive",
+      "passed": 20,
+      "geomean": {
+        "runtime": 1.308086103,
+        "compilation": 1.683868424
+      },
+      "workloads": [
+        {
+          "name": "binary-trees",
+          "input": 16,
+          "runtime": {
+            "mlf": {
+              "wall_s": 0.215127,
+              "peak_rss_bytes": 88719360
+            },
+            "c": {
+              "wall_s": 0.292094,
+              "peak_rss_bytes": 5570560
+            },
+            "ratio": 0.736499209159,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.244037,
+              "peak_rss_bytes": 103399424
+            },
+            "c": {
+              "wall_s": 0.236199,
+              "peak_rss_bytes": 73285632
+            },
+            "ratio": 1.033183883082,
+            "passed": true
+          }
+        },
+        {
+          "name": "pidigits",
+          "input": 10000,
+          "runtime": {
+            "mlf": {
+              "wall_s": 0.747974,
+              "peak_rss_bytes": 180895744
+            },
+            "c": {
+              "wall_s": 0.507731,
+              "peak_rss_bytes": 3162112
+            },
+            "ratio": 1.473169847813,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.216222,
+              "peak_rss_bytes": 96272384
+            },
+            "c": {
+              "wall_s": 0.179201,
+              "peak_rss_bytes": 74694656
+            },
+            "ratio": 1.206589248944,
+            "passed": true
+          }
+        },
+        {
+          "name": "n-body",
+          "input": 2000000,
+          "runtime": {
+            "mlf": {
+              "wall_s": 0.171786,
+              "peak_rss_bytes": 1835008
+            },
+            "c": {
+              "wall_s": 0.130805,
+              "peak_rss_bytes": 1327104
+            },
+            "ratio": 1.313298421314,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.402782,
+              "peak_rss_bytes": 118489088
+            },
+            "c": {
+              "wall_s": 0.19685,
+              "peak_rss_bytes": 77594624
+            },
+            "ratio": 2.046136652273,
+            "passed": true
+          }
+        },
+        {
+          "name": "fannkuch-redux",
+          "input": 10,
+          "runtime": {
+            "mlf": {
+              "wall_s": 0.408881,
+              "peak_rss_bytes": 1802240
+            },
+            "c": {
+              "wall_s": 0.243385,
+              "peak_rss_bytes": 1343488
+            },
+            "ratio": 1.679976169443,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.288827,
+              "peak_rss_bytes": 107429888
+            },
+            "c": {
+              "wall_s": 0.184581,
+              "peak_rss_bytes": 76775424
+            },
+            "ratio": 1.564771021936,
+            "passed": true
+          }
+        },
+        {
+          "name": "spectral-norm",
+          "input": 2000,
+          "runtime": {
+            "mlf": {
+              "wall_s": 0.208525,
+              "peak_rss_bytes": 1884160
+            },
+            "c": {
+              "wall_s": 0.228352,
+              "peak_rss_bytes": 1327104
+            },
+            "ratio": 0.913173521581,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.280615,
+              "peak_rss_bytes": 107249664
+            },
+            "c": {
+              "wall_s": 0.179444,
+              "peak_rss_bytes": 76283904
+            },
+            "ratio": 1.563802634805,
+            "passed": true
+          }
+        },
+        {
+          "name": "fasta",
+          "input": 2000000,
+          "runtime": {
+            "mlf": {
+              "wall_s": 0.461929,
+              "peak_rss_bytes": 1949696
+            },
+            "c": {
+              "wall_s": 0.262469,
+              "peak_rss_bytes": 1359872
+            },
+            "ratio": 1.759937364032,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.43216,
+              "peak_rss_bytes": 113967104
+            },
+            "c": {
+              "wall_s": 0.201113,
+              "peak_rss_bytes": 76136448
+            },
+            "ratio": 2.148841695962,
+            "passed": true
+          }
+        },
+        {
+          "name": "mandelbrot",
+          "input": 4096,
+          "runtime": {
+            "mlf": {
+              "wall_s": 0.964245,
+              "peak_rss_bytes": 1802240
+            },
+            "c": {
+              "wall_s": 1.200372,
+              "peak_rss_bytes": 1327104
+            },
+            "ratio": 0.803288480571,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.312685,
+              "peak_rss_bytes": 105103360
+            },
+            "c": {
+              "wall_s": 0.218344,
+              "peak_rss_bytes": 73105408
+            },
+            "ratio": 1.432075074195,
+            "passed": true
+          }
+        },
+        {
+          "name": "reverse-complement",
+          "input": 10000000,
+          "runtime": {
+            "mlf": {
+              "wall_s": 0.361116,
+              "peak_rss_bytes": 171147264
+            },
+            "c": {
+              "wall_s": 0.234243,
+              "peak_rss_bytes": 52527104
+            },
+            "ratio": 1.541629845929,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.48621,
+              "peak_rss_bytes": 115851264
+            },
+            "c": {
+              "wall_s": 0.241587,
+              "peak_rss_bytes": 73793536
+            },
+            "ratio": 2.012566901365,
+            "passed": true
+          }
+        },
+        {
+          "name": "k-nucleotide",
+          "input": 1000000,
+          "runtime": {
+            "mlf": {
+              "wall_s": 0.381686,
+              "peak_rss_bytes": 40337408
+            },
+            "c": {
+              "wall_s": 0.206841,
+              "peak_rss_bytes": 10780672
+            },
+            "ratio": 1.845311132706,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.4395,
+              "peak_rss_bytes": 125911040
+            },
+            "c": {
+              "wall_s": 0.211842,
+              "peak_rss_bytes": 78872576
+            },
+            "ratio": 2.07465941598,
+            "passed": true
+          }
+        },
+        {
+          "name": "regex-redux",
+          "input": 1000000,
+          "runtime": {
+            "mlf": {
+              "wall_s": 1.179533,
+              "peak_rss_bytes": 243204096
+            },
+            "c": {
+              "wall_s": 0.706985,
+              "peak_rss_bytes": 35061760
+            },
+            "ratio": 1.66839890521,
+            "passed": true
+          },
+          "compilation": {
+            "mlf": {
+              "wall_s": 0.593241,
+              "peak_rss_bytes": 131760128
+            },
+            "c": {
+              "wall_s": 0.25961,
+              "peak_rss_bytes": 75710464
+            },
+            "ratio": 2.285123839606,
+            "passed": true
+          }
+        }
+      ]
     }
   ],
   "incomplete_artifacts": [
