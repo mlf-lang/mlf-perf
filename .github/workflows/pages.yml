@@ -7,6 +7,9 @@ on:
       - 'docs/index.html'
       - 'docs/data/history.json'
       - 'docs/data/history-ncg.json'
+      - 'docs/benchmarks-game.js'
+      - 'docs/data/benchmarks-game.json'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -28,6 +31,8 @@ jobs:
     steps:
       - name: Checkout mlf-perf
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

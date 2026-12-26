@@ -1,0 +1,58 @@
+name: Collect Benchmarks Game
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+# Serialize data commits with the two frozen-build series.
+concurrency:
+  group: mlf-perf-benchmark
+  queue: max
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      changed: ${{ steps.publish.outputs.changed }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - name: Import completed main qualification reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then args+=(--verify-latest); fi
+          python3 -B scripts/collect_game.py "${args[@]}"
+      - name: Check and record new measurements
+        id: publish
+        run: |
+          git add docs/data/benchmarks-game.json
+          if git diff --cached --quiet; then exit 0; fi
+          python3 -B -m unittest discover -s scripts -v
+          node scripts/test_dashboard.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(data): record Benchmarks Game measurements"
+          git pull --rebase origin main
+          git push origin main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: collect
+    if: needs.collect.outputs.changed == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

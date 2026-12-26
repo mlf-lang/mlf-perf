@@ -5,6 +5,46 @@ The [dashboard](https://mlf-lang.github.io/mlf-perf/) tracks the time to compile
 `ubuntu-24.04`. Each point is one trend run on the pinned `12661950` workload
 (108 modules, 10 crates) with a fresh target cache. Use the legend to toggle lines.
 
+## Benchmarks Game
+
+[MLF / C on macOS arm64](https://mlf-lang.github.io/mlf-perf/#benchmarks-game) is a
+separate suite. Select a run by timestamp and commit, or click a point in the
+history chart. The history selector switches between geometric means and each
+of the ten workloads. The detail table lists MLF first, then C.
+
+- The MLF compiler itself may be built with `mlf-ncg`. The measured workloads
+  use LLVM `-O2` for MLF and Clang `-O3` for C. Earlier candidate manifests
+  omit the compiler build backend. Lines break when that field or the runtime
+  preparation mode changes.
+- Each ratio is the MLF median wall time divided by the C median over seven
+  samples at the default input. Below 1× means MLF was faster. Each workload
+  must meet the 2× runtime and 3× compilation limits. The 20 native verdicts
+  determine the count independently of rounding and geometric means.
+- Peak RSS is the median of seven sample peaks in MiB. Each sample uses the
+  largest process peak across its stages. Parallel process peaks can occur at
+  different times, so their sum would overstate simultaneous memory usage.
+
+[Collect Benchmarks Game](.github/workflows/benchmarks-game.yml) checks every
+three hours for completed `platform-release.yml` and `nightly-qualification.yml`
+runs on `mlf-lang/mlf` main. It uses Ubuntu and the repository token. It does
+not trigger upstream builds. The collector reads the ZIP directory and three
+JSON files by HTTP range from `benchmark-game-macos-arm64` artifacts.
+It checks the candidate, native gate and report against the source run, and
+records the SHA-256 of the original `results.json` in the
+[Pages history](docs/data/benchmarks-game.json).
+
+Complete measurements with failed performance checks are retained. An outer
+release can fail or be cancelled after the benchmark finishes. A 20/20 result
+requires a matching successful benchmark gate. Missing results and interrupted
+placeholders are recorded by artifact ID only. Repeated runs of a commit stay
+distinct. Re-importing an artifact is idempotent, and existing measurements
+survive artifact expiry. Only changed history is committed and deployed.
+
+Run the workflow manually to also recheck the latest stored report while its
+artifact is available. Locally, use `python3 scripts/collect_game.py --verify-latest`
+with `gh` signed in or `GH_TOKEN` set. Use `--output PATH` to target a separate
+history file.
+
 ## Build routes
 
 | Producer | Direct fused plan | Production split with native linking |
