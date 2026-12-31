@@ -1,8 +1,8 @@
 {
   "schema": "mlf-perf-history-v1",
   "repo": "mlf-lang/mlf",
-  "updated_at": "2026-12-31T17:14:35.796775+00:00",
-  "count": 468,
+  "updated_at": "2026-12-31T17:22:36.933625+00:00",
+  "count": 469,
   "skipped_count": 15,
   "entries": [
     {
@@ -83030,6 +83030,197 @@
             "native_split_over_fused": 1.247741,
             "fused_native_over_hosted": 1.084177,
             "split_native_over_hosted": 1.05399
+          }
+        }
+      }
+    },
+    {
+      "commit_sha": "2dd3136ec1fc4cca9c4eea2e9f37cb17c2a724df",
+      "commit_short": "2dd3136",
+      "commit_date": "2026-12-31T15:22:46Z",
+      "commit_message": "Reuse checked groups and reseal unchanged artifact payloads",
+      "commit_author": "soulomoon",
+      "timestamp_utc": "2026-12-31T17:05:47.760462+00:00",
+      "trigger": "repository_dispatch",
+      "run_id": "53003586044",
+      "run_url": "https://github.com/mlf-lang/mlf/actions/runs/53003586044",
+      "mode": "trend",
+      "passed": true,
+      "frozen_commit": "12661950e73943b1272188d3e59683650ea42fb6",
+      "ghc_version": "9.14.1",
+      "metrics": {
+        "wall_time": {
+          "emlf_s": 70.2733,
+          "ghc_s": 126.9788,
+          "ratio": 0.553425,
+          "emlf_cpu_s": 70.1251,
+          "ghc_cpu_s": 126.9204,
+          "emlf_frontend_s": 32.7787,
+          "emlf_llvm_obj_s": 37.3861,
+          "emlf_link_s": 0.1085
+        },
+        "peak_rss": {
+          "emlf_bytes": 960729088,
+          "emlf_mib": 916.22,
+          "emlf_frontend_bytes": 772349952,
+          "emlf_frontend_mib": 736.57,
+          "ghc_bytes": 1066680320,
+          "ghc_mib": 1017.27
+        },
+        "artifact_size": {
+          "emlf_binary_bytes": 13080872,
+          "emlf_binary_mib": 12.47,
+          "ghc_binary_bytes": 26572024,
+          "ghc_binary_mib": 25.34,
+          "program_ll_bytes": 61981853,
+          "program_ll_mib": 59.11,
+          "program_o_bytes": 15386264,
+          "program_o_mib": 14.67,
+          "producer_emlf_bytes": 59160976,
+          "producer_emlf_mib": 56.42,
+          "emlf_cold_dir_bytes": 165649625,
+          "emlf_cold_dir_mib": 157.98
+        },
+        "rts_allocated": {
+          "emlf_bytes": 62633489040,
+          "emlf_gib": 58.332,
+          "ghc_bytes": 192452103424,
+          "ghc_gib": 179.235,
+          "emlf_max_live_mib": 249.79,
+          "ghc_max_live_mib": 315.79
+        },
+        "native": {
+          "passed": true,
+          "wall_s": 95.5641,
+          "cpu_s": 95.5297,
+          "user_s": 93.3575,
+          "system_s": 2.1722,
+          "ratio_over_ghc_wall": 0.752599,
+          "ratio_over_hosted_wall": 1.3599,
+          "setup_wall_s": 259.9913,
+          "peak_rss_bytes": 720392192,
+          "peak_rss_mib": 687.02,
+          "sampled_process_tree_peak_rss_mib": 1156.5,
+          "binary_bytes": 16858336,
+          "binary_mib": 16.08,
+          "llvm_bytes": 77084435,
+          "llvm_mib": 73.51,
+          "llvm_file_count": 10,
+          "cold_dir_bytes": 270281971,
+          "cold_dir_mib": 257.76,
+          "gc": {
+            "measurement": "GC_PRINT_STATS",
+            "allocation_is_lower_bound": true,
+            "observed_allocated_bytes": 6841551504,
+            "observed_allocated_gib": 6.372,
+            "collection_count": 21,
+            "complete_collection_seconds": 1.2443,
+            "world_stopped_seconds": 1.1377,
+            "peak_heap_mib": 453.52,
+            "stream_count": 11,
+            "compiler_stream_count": 10,
+            "manager_stream_count": 1
+          }
+        },
+        "matrix": {
+          "order": [
+            "ghc",
+            "head.hosted_fused",
+            "head.native_split",
+            "head.hosted_split",
+            "head.native_fused"
+          ],
+          "cpu_pinned": 0,
+          "runtime_sha256": "e700c7826acfffb9896c7d974ce2e97961a1d268bad0e9d69ab8ee6e89c0d1e9",
+          "ghc_sampled_process_tree_peak_rss_mib": 1299.05,
+          "workload_tree_sha256": "09503fa3315a614778141b74780af3dbc42d4f848ec5c69ae1d644edfe1cf60c",
+          "lanes": {
+            "hosted_fused": {
+              "status": "passed",
+              "endpoint": "crate-plan-v1",
+              "producer_sha256": "03ef1bc6f2fc009e1d58407d40dcf3ea70c7c14862ecc7f5175a329d3b415363",
+              "wall_s": 70.2733,
+              "ratio_over_ghc_wall": 0.553425,
+              "cpu_s": 70.1251,
+              "peak_rss_mib": 916.22,
+              "sampled_process_tree_peak_rss_mib": 916.22,
+              "stages": [
+                {
+                  "name": "cold-b-head:source-to-llvm",
+                  "wall_s": 32.7787
+                },
+                {
+                  "name": "cold-b-head:llvm-to-object",
+                  "wall_s": 37.3861
+                },
+                {
+                  "name": "cold-b-head:native-link",
+                  "wall_s": 0.1085
+                }
+              ]
+            },
+            "hosted_split": {
+              "status": "passed",
+              "endpoint": "production-split-hosted-v1",
+              "producer_sha256": "03ef1bc6f2fc009e1d58407d40dcf3ea70c7c14862ecc7f5175a329d3b415363",
+              "wall_s": 88.8262,
+              "ratio_over_ghc_wall": 0.699535,
+              "cpu_s": 88.7791,
+              "peak_rss_mib": 537.73,
+              "sampled_process_tree_peak_rss_mib": 806.07,
+              "stages": [
+                {
+                  "name": "hosted-cold-build",
+                  "wall_s": 88.8262
+                }
+              ]
+            },
+            "native_fused": {
+              "status": "passed",
+              "endpoint": "crate-plan-native-v1",
+              "producer_sha256": "142d318c369ffc4abd5213f75b75020bb1f5f0373fd7f7809d0dc6d7fb4ff802",
+              "wall_s": 78.9377,
+              "ratio_over_ghc_wall": 0.62166,
+              "cpu_s": 78.7321,
+              "peak_rss_mib": 996.09,
+              "sampled_process_tree_peak_rss_mib": 996.09,
+              "stages": [
+                {
+                  "name": "cold-e-head:source-to-llvm",
+                  "wall_s": 41.416
+                },
+                {
+                  "name": "cold-e-head:llvm-to-object",
+                  "wall_s": 37.4129
+                },
+                {
+                  "name": "cold-e-head:native-link",
+                  "wall_s": 0.1088
+                }
+              ]
+            },
+            "native_split": {
+              "status": "passed",
+              "endpoint": "production-split-native-v1",
+              "producer_sha256": "142d318c369ffc4abd5213f75b75020bb1f5f0373fd7f7809d0dc6d7fb4ff802",
+              "wall_s": 95.5641,
+              "ratio_over_ghc_wall": 0.752599,
+              "cpu_s": 95.5297,
+              "peak_rss_mib": 687.02,
+              "sampled_process_tree_peak_rss_mib": 1156.5,
+              "stages": [
+                {
+                  "name": "native-cold-build",
+                  "wall_s": 95.5641
+                }
+              ]
+            }
+          },
+          "ratios": {
+            "hosted_split_over_fused": 1.26401,
+            "native_split_over_fused": 1.210627,
+            "fused_native_over_hosted": 1.123295,
+            "split_native_over_hosted": 1.075855
           }
         }
       }
